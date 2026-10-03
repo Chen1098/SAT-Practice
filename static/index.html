@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAT 读写练习</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%232b4acb%22/%3E%3Ctext x=%2216%22 y=%2222%22 font-size=%2215%22 text-anchor=%22middle%22 fill=%22white%22 font-family=%22Arial%22 font-weight=%22bold%22%3ESAT%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">SAT 练习</div>
+  <div class="seg subj" id="subj"><button data-s="rw">读写</button><button data-s="math">数学</button></div>
+  <nav id="nav">
+    <button data-view="home" class="on">练习</button>
+    <button data-view="stats">薄弱板块</button>
+    <button data-view="history">练习记录</button>
+    <button data-view="bank">题库 / 导入</button>
+  </nav>
+</header>
+
+<main>
+  <!-- 练习设置 -->
+  <section id="view-home" class="view">
+    <div class="hero" id="hero"></div>
+    <div class="card" id="recent"></div>
+    <div class="card">
+      <h2>自定义练习</h2>
+      <div class="filters">
+        <label>板块 Domain<select id="f-domain"></select></label>
+        <label>题型 Skill<select id="f-skill"></select></label>
+        <label>难度<select id="f-diff">
+          <option value="">全部</option><option>Easy</option><option>Medium</option><option>Hard</option>
+        </select></label>
+        <label>范围<select id="f-status">
+          <option value="all">全部题目</option>
+          <option value="new" selected>没做过的</option>
+          <option value="wrong">最近一次做错的</option>
+          <option value="everwrong">曾经做错过的</option>
+          <option value="flag">已标记的</option>
+        </select></label>
+        <label>题数<select id="f-count">
+          <option>5</option><option selected>10</option><option>20</option><option value="27">27（一个模块）</option><option value="54">54（整场）</option><option value="999">全部</option>
+        </select></label>
+        <label>组题方式<select id="f-mix">
+          <option value="sat" selected>按 SAT 真实比例</option><option value="random">完全随机</option>
+        </select></label>
+        <label>顺序<select id="f-order"><option value="exam">按考试顺序</option><option value="random">打乱</option></select></label>
+      </div>
+      <div id="f-plan" class="plan"></div>
+      <div class="row">
+        <span id="f-avail" class="muted"></span>
+        <div class="actions" style="margin:0">
+          <button class="ghost" id="btn-module" title="27 题，按 SAT 真实比例、考试顺序，优先没做过的">模拟一个模块（27 题）</button>
+          <button class="primary" id="btn-start">开始练习</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 做题 -->
+  <section id="view-quiz" class="view hidden">
+    <div class="quizbar">
+      <button class="ghost" id="q-exit">← 结束</button>
+      <div class="qmeta" id="q-meta"></div>
+      <div class="qright">
+        <span class="timebox" title="按本题阅读量估算的建议用时（整场平均约 71 秒/题）；归零后继续计超时，不影响作答"><span class="tlab" id="q-tlab"></span><span id="q-timer" class="timer"></span><span class="tbar"><span id="q-tbar"></span></span></span>
+        <button class="ghost" id="q-flag" title="标记（F）">⚑ 标记</button>
+      </div>
+    </div>
+    <div class="progress"><div id="q-prog"></div></div>
+    <div class="split">
+      <article class="passage" id="q-stem"></article>
+      <div class="answer-pane">
+        <div class="qnum" id="q-num"></div>
+        <p class="prompt" id="q-prompt"></p>
+        <ol class="choices" id="q-choices"></ol>
+        <div id="q-spr" class="spr hidden">
+          <input id="q-spr-in" autocomplete="off" spellcheck="false" maxlength="6" placeholder="填写答案，如 3.5、7/2、-12">
+          <div id="q-spr-msg" class="spr-msg"></div>
+          <details class="spr-rules"><summary>填空题作答规则（官方）</summary><ul>
+            <li>有多个正确答案时，只填一个。</li>
+            <li>正数最多 5 个字符，负数最多 6 个字符（含负号）。</li>
+            <li>分数放不下就填小数；小数放不下就在第 4 位截断或四舍五入。例如 2/3 填 <code>2/3</code>、<code>.6666</code> 或 <code>.6667</code>（<code>0.666</code>、<code>.67</code> 不得分）。</li>
+            <li>带分数（3½）要写成假分数 <code>7/2</code> 或小数 <code>3.5</code>。</li>
+            <li>不要输入 %、逗号、$ 等符号。</li></ul></details>
+        </div>
+        <p class="hint" id="q-hint">按 A–D 选择 · Enter 提交/下一题 · 右键选项可划掉</p>
+        <div class="actions">
+          <button class="primary" id="q-submit" disabled>提交</button>
+          <button class="primary hidden" id="q-next">下一题 →</button>
+        </div>
+        <div id="q-result" class="result hidden"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 本轮总结 -->
+  <section id="view-summary" class="view hidden"></section>
+
+  <!-- 统计 -->
+  <section id="view-stats" class="view hidden"></section>
+
+  <!-- 历史 -->
+  <section id="view-history" class="view hidden">
+    <div class="card">
+      <div class="row">
+        <h2>练习记录</h2>
+        <div class="seg" id="h-tabs">
+          <button data-tab="sessions" class="on">按练习轮次</button>
+          <button data-tab="attempts">按单题</button>
+        </div>
+      </div>
+      <div id="h-sessions"></div>
+      <div id="h-attempts" class="hidden">
+        <label class="inline" style="margin:12px 0 4px"><input type="checkbox" id="h-wrong"> 只看做错的</label>
+        <div id="h-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 题库 -->
+  <section id="view-bank" class="view hidden">
+    <div class="card">
+      <h2>导入 PDF</h2>
+      <p class="muted">请用 College Board Question Bank 导出时<b>勾选了答案和解析</b>的 PDF。同一道题（Question ID 相同）重复导入会自动覆盖，不会重复。</p>
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept=".pdf" multiple hidden>
+        <span>把 PDF 拖到这里，或 <u>点击选择文件</u></span>
+      </label>
+      <div id="imp-log"></div>
+    </div>
+    <div class="card">
+      <h2>题库概况</h2>
+      <div id="bank-summary"></div>
+    </div>
+    <div class="card">
+      <h2>导入记录</h2>
+      <div id="bank-imports"></div>
+    </div>
+  </section>
+</main>
+
+<!-- 单词本 -->
+<button id="vocab-tab" title="单词本（快捷键 `）">单词本</button>
+<aside id="vocab" aria-label="单词本">
+  <div class="vhead">
+    <h2>单词本 <span class="muted" id="v-count">0</span></h2>
+    <button class="ghost sm" id="v-close" title="关闭（Esc）">✕</button>
+  </div>
+  <form id="v-form" autocomplete="off">
+    <input id="v-word" placeholder="English 单词或短语">
+    <input id="v-meaning" placeholder="中文意思">
+    <input id="v-note" placeholder="备注 / 例句（可选）">
+    <button class="primary">添加</button>
+    <div id="v-msg" class="muted"></div>
+  </form>
+  <input id="v-search" placeholder="搜索英文或中文…">
+  <div class="vexport"><span class="muted">导出<span id="v-exp-scope"></span>：</span>
+    <button class="link" id="v-exp-csv" title="Excel 可直接打开：英文、中文、备注、来源题目、添加时间">Excel（.csv）</button>
+    <button class="link" id="v-exp-txt" title="每行“英文 [Tab] 中文”，可直接导入 Anki / Quizlet">文本（.txt）</button></div>
+  <ul id="v-list"></ul>
+  <p class="vtip muted">在题目里选中一个词会出现“＋ 单词本”。按 ` 键打开/关闭，Esc 关闭。</p>
+</aside>
+<button id="sel-add" class="hidden">＋ 单词本</button>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

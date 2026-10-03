@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+*.pyo
+
+# 带时间戳的快照：git 本身就是历史，再把它们存一份只会让仓库白白大一倍。
+# 本地文件不受影响，只是不进版本库。
+*.backup-*
+*.backup-before-*
+
+.venv/
+venv/
+.env
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
