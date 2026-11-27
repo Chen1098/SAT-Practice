@@ -3,8 +3,8 @@
     python build_site.py
 
 dist/ 里只有：页面（static/）、题库（去掉导入来源等字段）、题目用到的图片。
-个人数据（history.json、vocab.json、各种备份）一概不放 —— 公开网站上每个访客的
-记录存在他自己的浏览器里（见 app.js 的 STATIC 模式）。
+个人数据（history.json、vocab.json、各种备份）一概不放 —— 网站上每个用户的记录
+存在 Cloudflare D1 里（见 worker/index.js 和 app.js 的 CLOUD 模式）。
 
 部署到 https://sat.chenxu.org（配置见 wrangler.jsonc）：
     npx wrangler deploy
@@ -44,7 +44,7 @@ def main():
     # 页面：index.html 放到根目录并标记为静态模式
     with open(os.path.join(ROOT, "static", "index.html"), encoding="utf-8") as f:
         page = f.read()
-    marker = '<meta name="sat-mode" content="static">'
+    marker = '<meta name="sat-mode" content="cloud">'
     page = page.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n' + marker, 1)
     assert marker in page, "index.html 里没找到 <meta charset>，无法标记静态模式"
     with open(os.path.join(OUT, "index.html"), "w", encoding="utf-8") as f:
@@ -72,9 +72,9 @@ def main():
 
     # 静态资源缓存：图片和题库内容不变，可以长缓存；页面脚本每次检查是否有更新
     with open(os.path.join(OUT, "_headers"), "w", encoding="utf-8") as f:
-        f.write("/figures/*\n  Cache-Control: public, max-age=604800\n"
+        f.write("/figures/*\n  Cache-Control: private, max-age=604800\n"
                 "/static/*\n  Cache-Control: public, max-age=0, must-revalidate\n"
-                "/data/*\n  Cache-Control: public, max-age=3600\n")
+                "/data/*\n  Cache-Control: private, max-age=3600\n")
 
     size = sum(os.path.getsize(os.path.join(d, n)) for d, _, ns in os.walk(OUT) for n in ns)
     print(f"dist/ 已生成：{len(qs)} 道题，{len(used) - len(missing)} 张图片，共 {size / 1e6:.1f} MB")

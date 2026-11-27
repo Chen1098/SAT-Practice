@@ -68,7 +68,7 @@ def _group_legacy(hist):
         repeat = a["qid"] in seen
         idle = a["ts"] - a["seconds"] - prev["ts"] if prev else 0
         if cur is None or idle > 120 or repeat != cur["_repeat"]:
-            cur = {"id": f"legacy-{a['ts']}", "title": "错题重练" if repeat else "练习",
+            cur = {"id": f"legacy-{a['ts']}", "title": "Redo wrong answers" if repeat else "Practice",
                    "started": a["ts"] - a["seconds"], "qids": [], "inferred": True, "_repeat": repeat}
             hist["sessions"].append(cur)
         cur["qids"].append(a["qid"])
@@ -110,13 +110,13 @@ def vocab_op(data):
         if act == "add":
             word = " ".join(str(data.get("word", "")).split())
             if not word:
-                raise ValueError("英文不能为空")
+                raise ValueError("The word can't be empty")
             old = next((w for w in words if w["word"].lower() == word.lower()), None)
             fields = {k: str(data.get(k, "")).strip() for k in ("meaning", "note")}
             if old:  # 已有这个词：新释义不重复就接在后面，备注有新内容就替换
                 m = fields["meaning"]
                 if m and m not in old["meaning"]:
-                    old["meaning"] = f'{old["meaning"]}；{m}' if old["meaning"] else m
+                    old["meaning"] = f'{old["meaning"]}; {m}' if old["meaning"] else m
                 if fields["note"]:
                     old["note"] = fields["note"]
                 old["updated"] = now
@@ -136,7 +136,7 @@ def vocab_op(data):
             vocab["words"] = [w for w in words if w["id"] != data["id"]]
             result = "deleted"
         else:
-            raise ValueError("未知操作")
+            raise ValueError("Unknown action")
         _save(VOCAB, vocab)
         return {"result": result, "vocab": vocab}
 

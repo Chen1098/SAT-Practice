@@ -1,20 +1,15 @@
 // SAT 读写练习前端
 const RW_DOMAINS = [
-  { name: "Information and Ideas", cn: "信息与观点",
+  { name: "Information and Ideas", cn: "Info & Ideas",
     skills: ["Central Ideas and Details", "Command of Evidence", "Inferences"] },
-  { name: "Craft and Structure", cn: "写作技巧与结构",
+  { name: "Craft and Structure", cn: "Craft & Structure",
     skills: ["Words in Context", "Text Structure and Purpose", "Cross-Text Connections"] },
-  { name: "Expression of Ideas", cn: "观点表达",
+  { name: "Expression of Ideas", cn: "Expression",
     skills: ["Rhetorical Synthesis", "Transitions"] },
-  { name: "Standard English Conventions", cn: "标准英语规范",
+  { name: "Standard English Conventions", cn: "Conventions",
     skills: ["Boundaries", "Form, Structure, and Sense"] },
 ];
-const SKILL_CN = {
-  "Central Ideas and Details": "中心思想与细节", "Command of Evidence": "证据运用（文字/图表）",
-  "Inferences": "推断（补全逻辑）", "Words in Context": "词汇语境", "Text Structure and Purpose": "文本结构与目的",
-  "Cross-Text Connections": "双文本关联", "Rhetorical Synthesis": "笔记整合", "Transitions": "过渡词",
-  "Boundaries": "句子边界（标点）", "Form, Structure, and Sense": "形式、结构与语义（语法）",
-};
+const SKILL_CN = {};  // 题型副标题（英文界面不显示）
 // 考试节奏：每个模块 27 题 32 分钟 → 平均每题约 71 秒。
 // 但题目长短差很多（Words in Context ~70 词，双文本 ~240 词），所以按阅读量分配：
 //   建议秒数 = 25 秒（读题、判断、检查）+ 0.37 秒/词 × (原文+问题+选项词数) + 图表 10 秒
@@ -34,36 +29,25 @@ function targetSec(q) {
 // 官方 Assessment Framework：Algebra ≈35%、Advanced Math ≈35%、Problem-Solving and Data Analysis ≈15%、
 // Geometry and Trigonometry ≈15%；每模块 22 题 35 分钟（平均约 95 秒/题）；模块内四个板块混排、整体由易到难。
 const MATH_DOMAINS = [
-  { name: "Algebra", cn: "代数", skills: ["Linear equations in one variable", "Linear functions", "Linear equations in two variables",
+  { name: "Algebra", cn: "Algebra", skills: ["Linear equations in one variable", "Linear functions", "Linear equations in two variables",
       "Systems of two linear equations in two variables", "Linear inequalities in one or two variables"] },
-  { name: "Advanced Math", cn: "高级数学", skills: ["Nonlinear functions",
+  { name: "Advanced Math", cn: "Adv. Math", skills: ["Nonlinear functions",
       "Nonlinear equations in one variable and systems of equations in two variables", "Equivalent expressions"] },
-  { name: "Problem-Solving and Data Analysis", cn: "解题与数据分析", skills: ["Ratios, rates, proportional relationships, and units",
+  { name: "Problem-Solving and Data Analysis", cn: "Data Analysis", skills: ["Ratios, rates, proportional relationships, and units",
       "Percentages", "One-variable data: Distributions and measures of center and spread", "Two-variable data: Models and scatterplots",
       "Probability and conditional probability", "Inference from sample statistics and margin of error",
       "Evaluating statistical claims: Observational studies and experiments"] },
-  { name: "Geometry and Trigonometry", cn: "几何与三角", skills: ["Area and volume", "Lines, angles, and triangles",
+  { name: "Geometry and Trigonometry", cn: "Geometry & Trig", skills: ["Area and volume", "Lines, angles, and triangles",
       "Right triangles and trigonometry", "Circles"] },
 ];
-Object.assign(SKILL_CN, {
-  "Linear equations in one variable": "一元一次方程", "Linear functions": "一次函数", "Linear equations in two variables": "二元一次方程",
-  "Systems of two linear equations in two variables": "二元一次方程组", "Linear inequalities in one or two variables": "一次不等式",
-  "Nonlinear functions": "非线性函数", "Nonlinear equations in one variable and systems of equations in two variables": "非线性方程（组）",
-  "Equivalent expressions": "等价表达式", "Ratios, rates, proportional relationships, and units": "比、率、比例与单位",
-  "Percentages": "百分数", "One-variable data: Distributions and measures of center and spread": "单变量数据：分布与集中/离散",
-  "Two-variable data: Models and scatterplots": "双变量数据：模型与散点图", "Probability and conditional probability": "概率与条件概率",
-  "Inference from sample statistics and margin of error": "样本推断与误差范围",
-  "Evaluating statistical claims: Observational studies and experiments": "评估统计结论：观察研究与实验",
-  "Area and volume": "面积与体积", "Lines, angles, and triangles": "线、角与三角形", "Right triangles and trigonometry": "直角三角形与三角函数",
-  "Circles": "圆",
-});
+
 const MATH_SEC = Math.round((35 * 60) / 22);
 const isMath = (q) => q.test === "Math";
 let SUBJ = (() => { try { return localStorage.getItem("sat-subj") || "rw"; } catch { return "rw"; } })();
 const inSubject = (q) => !!q && isMath(q) === (SUBJ === "math");
 let DOMAINS = RW_DOMAINS;
 const DIFFS = ["Easy", "Medium", "Hard"];
-const DIFF_CN = { Easy: "简单", Medium: "中等", Hard: "困难" };
+const DIFF_CN = { Easy: "", Medium: "", Hard: "" };
 
 let bank = { questions: {}, imports: [] };
 let hist = { attempts: [], flags: [] };
@@ -78,26 +62,34 @@ const accColor = (a) => (a >= 80 ? "var(--ok)" : a >= 60 ? "var(--warn)" : "var(
 
 // 两种运行方式：
 //   本地（python app.py）：数据存在 data/*.json，通过 /api/* 读写
-//   公开网站（build_site.py 生成的纯静态站，页面带 <meta name="sat-mode" content="static">）：
-//     题库从 /data/bank.json 读，作答记录/标记/单词本存在访客自己浏览器的 localStorage 里。
+//   网站 sat.chenxu.org（build_site.py 生成，页面带 <meta name="sat-mode" content="cloud">）：
+//     要先登录；题库从 /data/bank.json 读；每个用户的作答记录/标记/单词本是一份 JSON，
+//     通过 worker/index.js 的 GET/PUT /api/data 存在 Cloudflare D1。
 //     localApi 按 app.py 的同样逻辑处理这些请求，所以下面的页面代码两种方式通用。
-const STATIC = document.querySelector('meta[name="sat-mode"]')?.content === "static";
-const LS_KEY = "sat-practice-data-v1";
-let LOCAL = null;   // 静态模式下"服务器端"那份数据：{ history, vocab }
+const CLOUD = document.querySelector('meta[name="sat-mode"]')?.content === "cloud";
+let LOCAL = null;   // 网站模式下当前用户的全部记录：{ history, vocab }
 let BANK_CACHE = null;
 
 const emptyHist = () => ({ attempts: [], flags: [], sessions: [] });
-function localLoad() {
-  let d = null;
-  try { d = JSON.parse(localStorage.getItem(LS_KEY) || "null"); } catch {}
-  d ||= {};
+async function localLoad() {
+  const r = await fetch("/api/data");
+  if (r.status === 401) { showLogin(); throw new Error("Please sign in"); }
+  if (!r.ok) throw new Error("Couldn't load your data (HTTP " + r.status + ")");
+  const d = await r.json();
   d.history = { ...emptyHist(), ...(d.history || {}) };
   d.vocab = { words: [], ...(d.vocab || {}) };
   return d;
 }
+// 每次改动后把整份记录存回服务器；按顺序一个接一个发，避免旧的覆盖新的
+let saveChain = Promise.resolve();
 function localSave() {
-  try { localStorage.setItem(LS_KEY, JSON.stringify(LOCAL)); }
-  catch { throw new Error("浏览器不允许保存数据（可能是无痕模式或存储已满）"); }
+  const body = JSON.stringify(LOCAL);
+  saveChain = saveChain.catch(() => {}).then(async () => {
+    const r = await fetch("/api/data", { method: "PUT", headers: { "Content-Type": "application/json" }, body });
+    if (r.status === 401) { showLogin(); throw new Error("You were signed out. Please sign in again."); }
+    if (!r.ok) throw new Error("Couldn't save to the server (HTTP " + r.status + ")");
+  });
+  return saveChain;
 }
 const nowStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
 
@@ -106,11 +98,11 @@ function localVocabOp(data) {  // 和 app.py 的 vocab_op 同样的规则
   let result;
   if (data.action === "add") {
     const word = String(data.word || "").split(/\s+/).filter(Boolean).join(" ");
-    if (!word) throw new Error("英文不能为空");
+    if (!word) throw new Error("The word can't be empty");
     const meaning = String(data.meaning || "").trim(), note = String(data.note || "").trim();
     const old = words.find((w) => w.word.toLowerCase() === word.toLowerCase());
     if (old) {
-      if (meaning && !old.meaning.includes(meaning)) old.meaning = old.meaning ? `${old.meaning}；${meaning}` : meaning;
+      if (meaning && !old.meaning.includes(meaning)) old.meaning = old.meaning ? `${old.meaning}; ${meaning}` : meaning;
       if (note) old.note = note;
       old.updated = now; result = "updated";
     } else {
@@ -119,29 +111,28 @@ function localVocabOp(data) {  // 和 app.py 的 vocab_op 同样的规则
     }
   } else if (data.action === "update") {
     const w = words.find((x) => x.id === data.id);
-    if (!w) throw new Error("找不到这个单词");
+    if (!w) throw new Error("Word not found");
     for (const k of ["word", "meaning", "note"]) {
       if (k in data) w[k] = k === "word" ? String(data[k]).split(/\s+/).filter(Boolean).join(" ") : String(data[k]).trim();
     }
     w.updated = now; result = "updated";
   } else if (data.action === "delete") {
     LOCAL.vocab.words = words.filter((w) => w.id !== data.id); result = "deleted";
-  } else throw new Error("未知操作");
-  localSave();
+  } else throw new Error("Unknown action");
   return { result, vocab: structuredClone(LOCAL.vocab) };
 }
 
 async function localApi(path, data) {
-  LOCAL ||= localLoad();
+  LOCAL ||= await localLoad();
   if (path === "/api/state") {
     if (!BANK_CACHE) {
       const r = await fetch("/data/bank.json");
-      if (!r.ok) throw new Error("题库加载失败（HTTP " + r.status + "）");
+      if (!r.ok) throw new Error("Couldn't load the question bank (HTTP " + r.status + ")");
       BANK_CACHE = await r.json();
     }
     return { bank: BANK_CACHE, history: structuredClone(LOCAL.history), vocab: structuredClone(LOCAL.vocab) };
   }
-  if (path === "/api/vocab") return localVocabOp(data);
+  if (path === "/api/vocab") { const res = localVocabOp(data); await localSave(); return res; }
   const h = LOCAL.history;
   if (path === "/api/attempt") {
     h.attempts.push({ qid: data.qid, choice: data.choice, correct: !!data.correct,
@@ -154,13 +145,13 @@ async function localApi(path, data) {
     const flags = new Set(h.flags);
     data.flagged ? flags.add(data.qid) : flags.delete(data.qid);
     h.flags = [...flags].sort();
-  } else throw new Error("未知请求 " + path);
-  localSave();
+  } else throw new Error("Unknown request " + path);
+  await localSave();
   return { ok: true };
 }
 
 async function api(path, body) {
-  if (STATIC) return localApi(path, body);
+  if (CLOUD) return localApi(path, body);
   const r = await fetch(path, body === undefined ? {} : {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
@@ -229,7 +220,7 @@ function show(view) {
   if (view === "bank") renderBank();
 }
 document.querySelectorAll("#nav button").forEach((b) => b.addEventListener("click", () => {
-  if (session && !session.finished && !confirm("正在练习中，确定离开吗？（已提交的题目会保留记录）")) return;
+  if (session && !session.finished && !confirm("You're in the middle of a session. Leave anyway? (Submitted answers are kept.)")) return;
   session = null; stopTimer(); show(b.dataset.view);
 }));
 
@@ -241,23 +232,23 @@ function renderHome() {
   const wrongIds = allQ().filter((q) => qStatus(q.id, byQ) === "wrong").map((q) => q.id);
   const weak = weakest(st, 1)[0];
   $("#hero").innerHTML = `
-    <div class="tile"><div class="k">题库</div><div class="v">${all.qs}</div><div class="s">道题</div></div>
-    <div class="tile"><div class="k">已做</div><div class="v">${all.done}</div><div class="s">共作答 ${all.n} 次</div></div>
-    <div class="tile"><div class="k">总正确率</div><div class="v" style="color:${all.n ? accColor(pct(all.c, all.n)) : "inherit"}">${all.n ? pct(all.c, all.n) + "%" : "—"}</div>
-      <div class="s">首做正确率 ${all.first ? pct(all.firstC, all.first) + "%" : "—"}</div></div>
-    <div class="tile ${wrongIds.length ? "act" : ""}" id="t-wrong"><div class="k">待重做错题</div><div class="v" style="color:${wrongIds.length ? "var(--bad)" : "inherit"}">${wrongIds.length}</div>
-      <div class="s">${wrongIds.length ? "点击重练错题 →" : "没有错题"}</div></div>
-    <div class="tile ${weak ? "act" : ""}" id="t-weak"><div class="k">最薄弱题型</div>
+    <div class="tile"><div class="k">Question bank</div><div class="v">${all.qs}</div><div class="s">questions</div></div>
+    <div class="tile"><div class="k">Attempted</div><div class="v">${all.done}</div><div class="s">${all.n} answers total</div></div>
+    <div class="tile"><div class="k">Accuracy</div><div class="v" style="color:${all.n ? accColor(pct(all.c, all.n)) : "inherit"}">${all.n ? pct(all.c, all.n) + "%" : "—"}</div>
+      <div class="s">First-try accuracy ${all.first ? pct(all.firstC, all.first) + "%" : "—"}</div></div>
+    <div class="tile ${wrongIds.length ? "act" : ""}" id="t-wrong"><div class="k">Wrong answers to redo</div><div class="v" style="color:${wrongIds.length ? "var(--bad)" : "inherit"}">${wrongIds.length}</div>
+      <div class="s">${wrongIds.length ? "Click to redo them →" : "None"}</div></div>
+    <div class="tile ${weak ? "act" : ""}" id="t-weak"><div class="k">Weakest skill</div>
       <div class="v" style="font-size:16px;line-height:1.3;margin:6px 0 4px">${weak ? esc(weak.skill) : "—"}</div>
-      <div class="s">${weak ? `正确率 ${pct(weak.c, weak.n)}%（${weak.c}/${weak.n}）· 点击专练 →` : "做几道题后显示"}</div></div>`;
-  if (wrongIds.length) $("#t-wrong").onclick = () => startSession(wrongIds, "错题重练");
+      <div class="s">${weak ? `${pct(weak.c, weak.n)}% correct (${weak.c}/${weak.n}) · Click to drill →` : "Shows up after a few questions"}</div></div>`;
+  if (wrongIds.length) $("#t-wrong").onclick = () => startSession(wrongIds, "Redo wrong answers");
   if (weak) $("#t-weak").onclick = () => practiceSkill(weak.skill);
 
   // 下拉框
   const dSel = $("#f-domain"), keepD = dSel.value;
   const domainsInBank = new Set(allQ().map((q) => q.domain));
-  dSel.innerHTML = `<option value="">全部板块</option>` + DOMAINS.map((d) =>
-    `<option value="${esc(d.name)}" ${domainsInBank.has(d.name) ? "" : "disabled"}>${esc(d.name)}（${d.cn}）${domainsInBank.has(d.name) ? "" : " · 暂无题"}</option>`).join("")
+  dSel.innerHTML = `<option value="">All domains</option>` + DOMAINS.map((d) =>
+    `<option value="${esc(d.name)}" ${domainsInBank.has(d.name) ? "" : "disabled"}>${esc(d.name)}${domainsInBank.has(d.name) ? "" : " · no questions yet"}</option>`).join("")
     + [...domainsInBank].filter((d) => !DOMAINS.some((x) => x.name === d)).map((d) => `<option>${esc(d)}</option>`).join("");
   dSel.value = keepD;
   fillSkills();
@@ -268,8 +259,8 @@ function fillSkills() {
   const d = $("#f-domain").value, keep = $("#f-skill").value;
   const inBank = {};
   for (const q of allQ()) if (!d || q.domain === d) inBank[q.skill] = (inBank[q.skill] || 0) + 1;
-  $("#f-skill").innerHTML = `<option value="">全部题型</option>` + Object.keys(inBank).sort()
-    .map((s) => `<option value="${esc(s)}">${esc(s)}（${inBank[s]}）</option>`).join("");
+  $("#f-skill").innerHTML = `<option value="">All skills</option>` + Object.keys(inBank).sort()
+    .map((s) => `<option value="${esc(s)}">${esc(s)} (${inBank[s]})</option>`).join("");
   $("#f-skill").value = inBank[keep] ? keep : "";
 }
 function filtered() {
@@ -312,15 +303,15 @@ function applySubject() {
   SKILL_ORDER = m ? MATH_DOMAINS.flatMap((d) => d.skills) : RW_SKILL_ORDER;
   const per = m ? 22 : 27;
   $("#f-count").innerHTML = `<option>5</option><option selected>10</option><option>20</option>`
-    + `<option value="${per}">${per}（一个模块）</option><option value="${per * 2}">${per * 2}（整场）</option><option value="999">全部</option>`;
-  $("#btn-module").textContent = `模拟一个模块（${per} 题）`;
+    + `<option value="${per}">${per} (one module)</option><option value="${per * 2}">${per * 2} (full test)</option><option value="999">All</option>`;
+  $("#btn-module").textContent = `Simulate a module (${per} Qs)`;
   $("#f-domain").value = ""; $("#f-skill").value = "";
   document.querySelectorAll("#subj button").forEach((b) => b.classList.toggle("on", b.dataset.s === SUBJ));
   document.body.dataset.subj = SUBJ;
 }
 document.querySelectorAll("#subj button").forEach((b) => (b.onclick = () => {
   if (b.dataset.s === SUBJ) return;
-  if (session && !session.finished && !confirm("正在练习中，确定切换科目吗？（已提交的题目会保留记录）")) return;
+  if (session && !session.finished && !confirm("You're in the middle of a session. Switch subjects anyway? (Submitted answers are kept.)")) return;
   session = null; stopTimer();
   SUBJ = b.dataset.s;
   try { localStorage.setItem("sat-subj", SUBJ); } catch {}
@@ -374,7 +365,7 @@ function buildSet(pool, n, mix, prefer = () => 0) {
     let got = 0;
     for (const f of fs) got += take(byDiff[f], dq[f]);
     got += take(byDom[d], want - got);           // 同板块其他难度补
-    if (got < want) { notes.push(`${d} 只有 ${got} 题可用（按比例应 ${want} 题）`); deficit += want - got; }
+    if (got < want) { notes.push(`${d}: only ${got} available (${want} by proportion)`); deficit += want - got; }
   }
   if (deficit) take(pool, deficit);               // 其他板块补足题数
   return { ids: [...picked], notes };
@@ -396,22 +387,22 @@ function breakdown(ids) {
   const dom = {}, diff = {};
   for (const id of ids) { const q = bank.questions[id]; dom[q.domain] = (dom[q.domain] || 0) + 1; diff[q.difficulty] = (diff[q.difficulty] || 0) + 1; }
   const short = Object.fromEntries(DOMAINS.map((d) => [d.name, d.cn]));
-  return `板块：${EXAM_ORDER.filter((d) => dom[d]).map((d) => `${esc(short[d] || d)} <b>${dom[d]}</b>`).join(" · ")}`
-    + `<br>难度：${DIFFS.filter((f) => diff[f]).map((f) => `${f} <b>${diff[f]}</b>`).join(" · ")}`;
+  return `Domains: ${EXAM_ORDER.filter((d) => dom[d]).map((d) => `${esc(short[d] || d)} <b>${dom[d]}</b>`).join(" · ")}`
+    + `<br>Difficulty: ${DIFFS.filter((f) => diff[f]).map((f) => `${f} <b>${diff[f]}</b>`).join(" · ")}`;
 }
 let planned = null;
 function updateAvail() {
   const pool = filtered();
-  $("#f-avail").textContent = `符合条件：${pool.length} 道`;
+  $("#f-avail").textContent = `${pool.length} matching questions`;
   $("#btn-start").disabled = !pool.length;
-  if (!pool.length) { planned = null; $("#f-plan").innerHTML = "没有符合条件的题。"; return; }
+  if (!pool.length) { planned = null; $("#f-plan").innerHTML = "No questions match these filters."; return; }
   planned = buildSet(pool, +$("#f-count").value, $("#f-mix").value);
-  $("#f-plan").innerHTML = `这次将抽 <b>${planned.ids.length}</b> 题 —— ${breakdown(planned.ids)}`
-    + planned.notes.map((t) => `<br><span class="warn">⚠ ${esc(t)}，其余用别的板块补上</span>`).join("")
+  $("#f-plan").innerHTML = `This set: <b>${planned.ids.length}</b> questions — ${breakdown(planned.ids)}`
+    + planned.notes.map((t) => `<br><span class="warn">⚠ ${esc(t)}; the rest are filled from other domains</span>`).join("")
     + (() => {  // 整个板块在题库里一道题都没有：比例只能在现有板块之间分，明确告诉用户
       if ($("#f-mix").value !== "sat" || $("#f-domain").value) return "";
       const have = new Set(allQ().map((q) => q.domain)), absent = DOMAINS.filter((d) => !have.has(d.name));
-      return absent.length ? `<br><span class="warn">⚠ 题库里还没有 ${absent.map((d) => esc(d.name)).join("、")} 的题，这部分比例暂时分给了其他板块</span>` : "";
+      return absent.length ? `<br><span class="warn">⚠ No ${absent.map((d) => esc(d.name)).join(", ")} questions in the bank yet; that share goes to the other domains for now</span>` : "";
     })();
 }
 ["#f-domain", "#f-skill", "#f-diff", "#f-status", "#f-count", "#f-mix"].forEach((s) => $(s).addEventListener("change", () => {
@@ -421,13 +412,13 @@ function updateAvail() {
 $("#btn-start").onclick = () => {
   if (!planned) return;
   const ids = $("#f-order").value === "exam" ? examSort(planned.ids) : shuffle([...planned.ids]);
-  startSession(ids, $("#f-mix").value === "sat" ? "按 SAT 比例练习" : "随机练习");
+  startSession(ids, $("#f-mix").value === "sat" ? "SAT-proportion practice" : "Random practice");
 };
 // 模拟一个模块（读写 27 题 / 数学 22 题）：按比例、考试顺序；优先没做过的，不够再用做过的补
 $("#btn-module").onclick = () => {
   const byQ = attemptsByQ(), per = SUBJ === "math" ? 22 : 27;
   const set = buildSet(allQ(), per, "sat", (q) => (qStatus(q.id, byQ) === "new" ? 0 : 1));
-  startSession(examSort(set.ids), `${SUBJ === "math" ? "数学" : "读写"}模拟模块（${per} 题）`);
+  startSession(examSort(set.ids), `${SUBJ === "math" ? "Math" : "R&W"} module simulation (${per} Qs)`);
 };
 function practiceSkill(skill) {
   // 优先：没做过的 → 做错的 → 其余，最多 10 道
@@ -435,7 +426,7 @@ function practiceSkill(skill) {
   const qs = allQ().filter((q) => q.skill === skill);
   const rank = { new: 0, wrong: 1, right: 2 };
   const ids = shuffle(qs).sort((a, b) => rank[qStatus(a.id, byQ)] - rank[qStatus(b.id, byQ)]).slice(0, 10).map((q) => q.id);
-  startSession(ids, "专练：" + skill);
+  startSession(ids, "Drill: " + skill);
 }
 
 // ---------- 做题 ----------
@@ -455,7 +446,7 @@ function tick() {
 }
 function paceNote(sec, target) {
   const d = sec - target;
-  return Math.abs(d) <= 5 ? "正好在节奏上" : d > 0 ? `比建议慢 ${d} 秒` : `比建议快 ${-d} 秒`;
+  return Math.abs(d) <= 5 ? "right on pace" : d > 0 ? `${d}s slower than suggested` : `${-d}s faster than suggested`;
 }
 
 // sid 不传 = 新开一轮；传入已有轮次 = 继续做这一轮剩下的题
@@ -464,7 +455,7 @@ function startSession(ids, title, sid) {
   if (!sid) {
     sid = "s" + Date.now();
     hist.sessions.push({ id: sid, title, started: Date.now() / 1000 | 0, qids: ids });
-    api("/api/session", { id: sid, title, qids: ids }).catch((e) => alert("保存练习记录失败：" + e.message));
+    api("/api/session", { id: sid, title, qids: ids }).catch((e) => alert("Couldn't save the session: " + e.message));
   }
   session = { sid, ids, title, i: 0, results: [], finished: false };
   show("quiz");
@@ -474,7 +465,7 @@ function startSession(ids, title, sid) {
 function renderQ() {
   const q = bank.questions[session.ids[session.i]];
   session.cur = { sel: null, struck: new Set(), submitted: false, t0: Date.now(), target: targetSec(q) };
-  $("#q-tlab").textContent = "建议 " + fmtTime(session.cur.target);
+  $("#q-tlab").textContent = "Target " + fmtTime(session.cur.target);
   const flagged = hist.flags.includes(q.id);
   $("#q-meta").innerHTML = `<span class="tag">${esc(q.domain)}</span><span class="tag">${esc(q.skill)}</span><span class="tag ${esc(q.difficulty)}">${esc(q.difficulty)}</span>`;
   $("#q-flag").classList.toggle("on", flagged);
@@ -489,7 +480,7 @@ function renderQ() {
   $(".split").classList.toggle("single", isMath(q));
   $("#q-choices").classList.toggle("hidden", spr);
   $("#q-spr").classList.toggle("hidden", !spr);
-  $("#q-hint").textContent = spr ? "输入答案后按 Enter 提交" : "按 A–D 选择 · Enter 提交/下一题 · 右键选项可划掉";
+  $("#q-hint").textContent = spr ? "Type your answer and press Enter" : "Press A–D to choose · Enter to submit / next · Right-click a choice to cross it out";
   if (spr) {
     const inp = $("#q-spr-in");
     inp.value = ""; inp.disabled = false; inp.className = "";
@@ -549,21 +540,21 @@ function explainHtml(q, choice, seconds, target) {
   if (q.format === "spr") {
     const ok = sprCorrect(choice, q.answers);
     return `
-    <div class="verdict ${ok ? "ok" : "bad"}">${ok ? "✓ 正确" : "✗ 错误"} —— 你填的 <code>${esc(choice)}</code>；正确答案：${q.answers.map((a) => `<code>${esc(a)}</code>`).join(" 或 ")}
-      <span class="muted" style="font-size:13px;font-weight:400"> · 用时 ${fmtTime(seconds)}，建议 ${fmtTime(target)}（${paceNote(seconds, target)}）</span></div>
-    <div class="expl"><span class="lab">解析</span>${q.rationale.join(" ")}</div>`;
+    <div class="verdict ${ok ? "ok" : "bad"}">${ok ? "✓ Correct" : "✗ Incorrect"} — you entered <code>${esc(choice)}</code>; correct answer: ${q.answers.map((a) => `<code>${esc(a)}</code>`).join(" or ")}
+      <span class="muted" style="font-size:13px;font-weight:400"> · time ${fmtTime(seconds)}, target ${fmtTime(target)} (${paceNote(seconds, target)})</span></div>
+    <div class="expl"><span class="lab">Explanation</span>${q.rationale.join(" ")}</div>`;
   }
   const correct = choice === q.answer;
   const seg = splitRationale(q.rationale);
   const block = (L, cls, lab) => seg[L] ? `<div class="expl ${cls}"><span class="lab">${lab}</span>${seg[L].join(" ")}</div>` : "";
   const others = "ABCD".split("").filter((L) => L !== q.answer && L !== choice);
   return `
-    <div class="verdict ${correct ? "ok" : "bad"}">${correct ? "✓ 正确" : `✗ 错误 —— 正确答案是 ${q.answer}`}
-      <span class="muted" style="font-size:13px;font-weight:400"> · 用时 ${fmtTime(seconds)}，建议 ${fmtTime(target)}（${paceNote(seconds, target)}）</span></div>
-    ${seg.intro.length ? `<div class="expl"><span class="lab">解析</span>${seg.intro.join(" ")}</div>` : ""}
-    ${block(q.answer, "best", `为什么选 ${q.answer}`)}
-    ${correct ? "" : block(choice, "mine", `你选的 ${choice} 错在哪`)}
-    ${others.some((L) => seg[L]) ? `<details class="others"><summary>其他选项为什么错（${others.join("、")}）</summary>${others.map((L) => block(L, "", `选项 ${L}`)).join("")}</details>` : ""}`;
+    <div class="verdict ${correct ? "ok" : "bad"}">${correct ? "✓ Correct" : `✗ Incorrect — the answer is ${q.answer}`}
+      <span class="muted" style="font-size:13px;font-weight:400"> · time ${fmtTime(seconds)}, target ${fmtTime(target)} (${paceNote(seconds, target)})</span></div>
+    ${seg.intro.length ? `<div class="expl"><span class="lab">Explanation</span>${seg.intro.join(" ")}</div>` : ""}
+    ${block(q.answer, "best", `Why ${q.answer} is right`)}
+    ${correct ? "" : block(choice, "mine", `Why your choice ${choice} is wrong`)}
+    ${others.some((L) => seg[L]) ? `<details class="others"><summary>Why the other choices are wrong (${others.join(", ")})</summary>${others.map((L) => block(L, "", `Choice ${L}`)).join("")}</details>` : ""}`;
 }
 const stemHtml = (q) => q.stem.map((b) => b.type === "img"
   ? `<img src="/${esc(b.src)}" ${b.w ? `class="mstem" style="width:${b.w}px"` : ""} alt="figure">` : `<p>${b.html}</p>`).join("");
@@ -580,11 +571,11 @@ function parseNum(s) {
   return { n: (m[1] ? -1 : 1) * +((m[2] || "0") + frac), d: 10 ** frac.length };
 }
 function sprProblem(s) {
-  if (!s) return "请先输入答案";
-  if (/[%$,]/.test(s)) return "不要输入 %、$、逗号这类符号";
-  if (/\s/.test(s)) return "不能有空格；带分数（如 3 1/2）要写成 7/2 或 3.5";
-  if (s.length > (s.startsWith("-") ? 6 : 5)) return "太长了：正数最多 5 个字符，负数最多 6 个（含负号）。分数放不下就写小数，小数在第 4 位截断或四舍五入";
-  if (!parseNum(s)) return "格式不对：只能是整数、小数或分数（如 -12、.75、7/2）";
+  if (!s) return "Enter an answer first";
+  if (/[%$,]/.test(s)) return "Don't enter symbols like %, $, or commas";
+  if (/\s/.test(s)) return "No spaces. Enter a mixed number (like 3 1/2) as 7/2 or 3.5";
+  if (s.length > (s.startsWith("-") ? 6 : 5)) return "Too long: up to 5 characters for a positive answer, 6 for a negative one (including the sign). If a fraction doesn't fit, use a decimal truncated or rounded at the 4th digit";
+  if (!parseNum(s)) return "Invalid format: use an integer, decimal, or fraction (e.g. -12, .75, 7/2)";
   return "";
 }
 function sprCorrect(s, keys) {
@@ -616,7 +607,7 @@ async function submit() {
   const correct = q.format === "spr" ? sprCorrect(c.sel, q.answers) : c.sel === q.answer;
   session.results.push({ qid: q.id, choice: c.sel, correct, seconds, target: c.target });
   try { await api("/api/attempt", { qid: q.id, choice: c.sel, correct, seconds, sid: session.sid }); hist.attempts.push({ qid: q.id, choice: c.sel, correct, seconds, sid: session.sid, ts: Date.now() / 1000 | 0 }); }
-  catch (e) { alert("保存记录失败：" + e.message); }
+  catch (e) { alert("Couldn't save your answer: " + e.message); }
 
   $("#q-choices").classList.add("done");
   if (q.format === "spr") { $("#q-spr-in").disabled = true; $("#q-spr-in").className = correct ? "right" : "wrong"; }
@@ -630,7 +621,7 @@ async function submit() {
   $("#q-result").classList.remove("hidden");
   $("#q-submit").classList.add("hidden");
   $("#q-next").classList.remove("hidden");
-  $("#q-next").textContent = session.i + 1 < session.ids.length ? "下一题 →" : "查看本轮结果";
+  $("#q-next").textContent = session.i + 1 < session.ids.length ? "Next →" : "See results";
   $("#q-next").focus();
 }
 function next() {
@@ -668,7 +659,7 @@ document.addEventListener("keydown", (e) => {
 
 // ---------- 统计 ----------
 function barRow(name, sub, s, extra = "") {
-  if (!s || !s.n) return `<div class="bar empty"><div class="name">${name}<small>${sub}</small></div><div class="track"></div><div class="num">${s && s.qs ? `未做（${s.qs} 题）` : "题库暂无"}</div></div>`;
+  if (!s || !s.n) return `<div class="bar empty"><div class="name">${name}<small>${sub}</small></div><div class="track"></div><div class="num">${s && s.qs ? `not attempted (${s.qs} Qs)` : "none in bank"}</div></div>`;
   const a = pct(s.c, s.n);
   return `<div class="bar"><div class="name">${name}<small>${sub}</small></div>
     <div class="track"><div class="fill" style="width:${a}%;background:${accColor(a)}"></div></div>
@@ -678,7 +669,7 @@ function renderStats() {
   const st = skillStats();
   const all = st.ALL;
   if (!all || !all.n) {
-    $("#view-stats").innerHTML = `<div class="card"><h2>薄弱板块</h2><p class="muted">还没有做题记录。先去做几道题吧。</p></div>`;
+    $("#view-stats").innerHTML = `<div class="card"><h2>Weak Areas</h2><p class="muted">No answers yet. Do a few questions first.</p></div>`;
     return;
   }
   const weak = weakest(st, 3);
@@ -696,34 +687,34 @@ function renderStats() {
 
   $("#view-stats").innerHTML = `
     <div class="card">
-      <h2>最需要加强的题型</h2>
+      <h2>Skills that need the most work</h2>
       <div class="weak">${weak.map((w) => `<div class="weakc" style="border-left-color:${accColor(pct(w.c, w.n))}">
         <div class="t">${esc(w.skill)}</div>
-        <div class="d">${esc(SKILL_CN[w.skill] || "")}${w.domain ? " · " + esc(w.domain) : ""}</div>
-        <div>正确率 <b style="color:${accColor(pct(w.c, w.n))}">${pct(w.c, w.n)}%</b>（${w.c}/${w.n}）· 平均 ${Math.round(w.sec / w.n)} 秒</div>
-        <div style="margin-top:8px"><button class="link" data-skill="${esc(w.skill)}">专练这个题型 →</button></div></div>`).join("")}</div>
-      <p class="muted" style="font-size:12px;margin:12px 0 0">排序按平滑正确率 (对+1)/(做+2)，做得越少越不会因为一两题就被判成最弱。</p>
+        <div class="d">${esc(w.domain || "")}</div>
+        <div><b style="color:${accColor(pct(w.c, w.n))}">${pct(w.c, w.n)}%</b> correct (${w.c}/${w.n}) · avg ${Math.round(w.sec / w.n)}s</div>
+        <div style="margin-top:8px"><button class="link" data-skill="${esc(w.skill)}">Drill this skill →</button></div></div>`).join("")}</div>
+      <p class="muted" style="font-size:12px;margin:12px 0 0">Ranked by smoothed accuracy (correct+1)/(answered+2), so one or two misses don't make a skill look weakest.</p>
     </div>
 
     <div class="card">
-      <h2>四大板块（Domain）</h2>
-      <div class="bars">${DOMAINS.map((d) => barRow(esc(d.name), d.cn, st["D:" + d.name])).join("")}</div>
+      <h2>Domains</h2>
+      <div class="bars">${DOMAINS.map((d) => barRow(esc(d.name), "", st["D:" + d.name])).join("")}</div>
     </div>
 
     <div class="card">
-      <h2>各题型（Skill）</h2>
-      ${DOMAINS.map((d) => `<h3>${esc(d.name)} <span class="muted" style="font-weight:400">${d.cn}</span></h3>
+      <h2>Skills</h2>
+      ${DOMAINS.map((d) => `<h3>${esc(d.name)}</h3>
         <div class="bars">${d.skills.map((sk) => { const s = st[sk]; return barRow(esc(sk), SKILL_CN[sk] || "", s, s && s.n ? ` · ${Math.round(s.sec / s.n)}s` : ""); }).join("")}</div>`).join("")}
     </div>
 
     <div class="card">
-      <h2>按难度</h2>
+      <h2>By difficulty</h2>
       <div class="bars">${DIFFS.map((f) => barRow(f, DIFF_CN[f], st["F:" + f])).join("")}</div>
     </div>
 
     <div class="card">
-      <h2>近 14 天做题量</h2>
-      <div class="days">${days.map((x) => `<div class="${x.n ? "" : "zero"}" style="height:${(100 * x.n) / maxN}%" title="${x.d.getMonth() + 1}/${x.d.getDate()}：${x.n} 题，对 ${x.c}"></div>`).join("")}</div>
+      <h2>Questions per day (last 14 days)</h2>
+      <div class="days">${days.map((x) => `<div class="${x.n ? "" : "zero"}" style="height:${(100 * x.n) / maxN}%" title="${x.d.getMonth() + 1}/${x.d.getDate()}: ${x.n} answered, ${x.c} correct"></div>`).join("")}</div>
       <div class="dayl">${days.map((x) => `<span>${x.d.getDate()}</span>`).join("")}</div>
     </div>`;
   document.querySelectorAll("[data-skill]").forEach((b) => (b.onclick = () => practiceSkill(b.dataset.skill)));
@@ -731,10 +722,11 @@ function renderStats() {
 
 // ---------- 练习记录 ----------
 const pad2 = (n) => String(n).padStart(2, "0");
-const WEEK = "日一二三四五六";
+const WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 function fmtWhen(ts) {
   const d = new Date(ts * 1000);
-  return `${d.getMonth() + 1}月${d.getDate()}日 周${WEEK[d.getDay()]} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  return `${WEEK[d.getDay()]}, ${MONTH[d.getMonth()]} ${d.getDate()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
 // 汇总一轮：同一轮里同一题做了多次只算第一次
 function sessionInfo(sess) {
@@ -762,11 +754,11 @@ function sessRow(x) {
   const dots = x.rows.map((r) => `<i class="${r.correct ? "" : "x"}" title="${r.qid}"></i>`).join("")
     + x.remaining.map(() => `<i class="n"></i>`).join("");
   return `<div class="sess" data-sid="${esc(x.sess.id)}">
-    <div class="when">${fmtWhen(x.start)}<small>${x.sess.inferred ? "早期记录 · 按时间分组" : ""}</small></div>
-    <div class="what"><b>${esc(x.sess.title)}</b>${x.remaining.length ? `<span class="pill warn">没做完 ${x.n}/${x.sess.qids.length}</span>` : ""}
+    <div class="when">${fmtWhen(x.start)}<small>${x.sess.inferred ? "early record · grouped by time" : ""}</small></div>
+    <div class="what"><b>${esc(x.sess.title)}</b>${x.remaining.length ? `<span class="pill warn">unfinished ${x.n}/${x.sess.qids.length}</span>` : ""}
       <small>${x.skills.map(esc).join(" · ")}</small><div class="dots">${dots}</div></div>
-    <div class="acc" style="color:${accColor(a)}">${a}%<small>${x.c} / ${x.n} 题</small></div>
-    <div class="tm">用时 ${fmtTime(x.secs)}<br>建议 ${fmtTime(x.target)}</div>
+    <div class="acc" style="color:${accColor(a)}">${a}%<small>${x.c} / ${x.n} correct</small></div>
+    <div class="tm">Time ${fmtTime(x.secs)}<br>Target ${fmtTime(x.target)}</div>
     <div class="arr">›</div></div>`;
 }
 function bindSessRows(root) {
@@ -774,8 +766,8 @@ function bindSessRows(root) {
 }
 function renderRecent() {
   const list = sessionList().slice(0, 5);
-  $("#recent").innerHTML = `<div class="row"><h2>最近练习</h2>${list.length ? `<button class="link" id="to-hist">全部练习记录 →</button>` : ""}</div>`
-    + (list.length ? list.map(sessRow).join("") : `<p class="muted" style="margin:10px 0 0">还没有练习记录。做完的每一轮都会显示在这里，点开可以回看每道题。</p>`);
+  $("#recent").innerHTML = `<div class="row"><h2>Recent Sessions</h2>${list.length ? `<button class="link" id="to-hist">All history →</button>` : ""}</div>`
+    + (list.length ? list.map(sessRow).join("") : `<p class="muted" style="margin:10px 0 0">No sessions yet. Every session you do shows up here; click one to review each question.</p>`);
   bindSessRows($("#recent"));
   if (list.length) $("#to-hist").onclick = () => show("history");
 }
@@ -788,22 +780,22 @@ function renderHistory() {
   $("#h-attempts").classList.toggle("hidden", histTab !== "attempts");
   if (histTab === "sessions") {
     const list = sessionList();
-    $("#h-sessions").innerHTML = list.length ? list.map(sessRow).join("") : `<p class="muted">暂无记录。</p>`;
+    $("#h-sessions").innerHTML = list.length ? list.map(sessRow).join("") : `<p class="muted">No records yet.</p>`;
     bindSessRows($("#h-sessions"));
     return;
   }
   const onlyWrong = $("#h-wrong").checked;
   const list = [...hist.attempts].reverse().filter((a) => inSubject(bank.questions[a.qid]) && (!onlyWrong || !a.correct));
-  if (!list.length) { $("#h-list").innerHTML = `<p class="muted">暂无记录。</p>`; return; }
-  $("#h-list").innerHTML = `<table><tr><th>时间</th><th>题目</th><th>题型</th><th>难度</th><th>作答</th><th>用时</th><th></th></tr>
+  if (!list.length) { $("#h-list").innerHTML = `<p class="muted">No records yet.</p>`; return; }
+  $("#h-list").innerHTML = `<table><tr><th>When</th><th>Question</th><th>Skill</th><th>Difficulty</th><th>Answer</th><th>Time</th><th></th></tr>
     ${list.slice(0, 500).map((a) => {
       const q = bank.questions[a.qid] || { skill: "?", difficulty: "?", answer: "?" };
       return `<tr><td class="n">${fmtWhen(a.ts)}</td>
         <td><code>${a.qid}</code></td><td>${esc(q.skill)}</td><td>${q.difficulty}</td>
-        <td class="${a.correct ? "ok" : "bad"}">${esc(a.choice)} ${a.correct ? "✓" : "✗（" + q.answer + "）"}</td><td class="n">${fmtTime(a.seconds)}</td>
-        <td>${a.sid ? `<button class="link" data-open="${esc(a.sid)}">所在练习</button> · ` : ""}${bank.questions[a.qid] ? `<button class="link" data-redo="${a.qid}">重做</button>` : ""}</td></tr>`;
+        <td class="${a.correct ? "ok" : "bad"}">${esc(a.choice)} ${a.correct ? "✓" : "✗ (" + q.answer + ")"}</td><td class="n">${fmtTime(a.seconds)}</td>
+        <td>${a.sid ? `<button class="link" data-open="${esc(a.sid)}">Session</button> · ` : ""}${bank.questions[a.qid] ? `<button class="link" data-redo="${a.qid}">Redo</button>` : ""}</td></tr>`;
     }).join("")}</table>`;
-  document.querySelectorAll("[data-redo]").forEach((b) => (b.onclick = () => startSession([b.dataset.redo], "单题重做")));
+  document.querySelectorAll("[data-redo]").forEach((b) => (b.onclick = () => startSession([b.dataset.redo], "Redo one question")));
   document.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => openReview(b.dataset.open)));
 }
 $("#h-wrong").onchange = renderHistory;
@@ -818,30 +810,30 @@ function openReview(sid) {
   const bySkill = {};
   for (const r of x.rows) { (bySkill[r.q.skill] ||= [0, 0]); bySkill[r.q.skill][1]++; if (r.correct) bySkill[r.q.skill][0]++; }
   const choiceList = (q, mine) => q.format === "spr"
-    ? `<li class="choice ${sprCorrect(mine, q.answers) ? "right" : "wrong"}"><span class="T">你填的 <b>${esc(mine)}</b> · 正确答案 ${q.answers.map(esc).join(" 或 ")}</span></li>`
+    ? `<li class="choice ${sprCorrect(mine, q.answers) ? "right" : "wrong"}"><span class="T">You entered <b>${esc(mine)}</b> · correct answer ${q.answers.map(esc).join(" or ")}</span></li>`
     : "ABCD".split("").filter((L) => q.choices[L] !== undefined).map((L) =>
     `<li class="choice ${L === q.answer ? "right" : L === mine ? "wrong" : ""}"><span class="L">${L}</span><span class="T">${q.choices[L]}</span></li>`).join("");
   $("#view-summary").innerHTML = `
     <div class="card">
       <div class="row"><h2>${esc(sess.title)} · ${fmtWhen(x.start)}</h2>
-        <button class="ghost" id="r-back">← 全部练习记录</button></div>
-      ${sess.inferred ? `<p class="muted" style="font-size:13px;margin:8px 0 0">这是早期记录：当时还没有记录"轮次"，是按做题时间间隔自动分组的。</p>` : ""}
+        <button class="ghost" id="r-back">← All history</button></div>
+      ${sess.inferred ? `<p class="muted" style="font-size:13px;margin:8px 0 0">Early record: sessions weren't tracked yet, so these answers were grouped automatically by time gaps.</p>` : ""}
       <div class="hero" style="margin-top:14px">
-        <div class="tile"><div class="k">得分</div><div class="v" style="color:${accColor(pct(x.c, x.n))}">${x.c} / ${x.n}</div>
-          <div class="s">正确率 ${pct(x.c, x.n)}%${x.remaining.length ? ` · 还有 ${x.remaining.length} 题没做` : ""}</div></div>
-        <div class="tile"><div class="k">总用时</div><div class="v">${fmtTime(x.secs)}</div><div class="s">建议 ${fmtTime(x.target)}（${paceNote(x.secs, x.target)}）</div></div>
+        <div class="tile"><div class="k">Score</div><div class="v" style="color:${accColor(pct(x.c, x.n))}">${x.c} / ${x.n}</div>
+          <div class="s">${pct(x.c, x.n)}% correct${x.remaining.length ? ` · ${x.remaining.length} not done yet` : ""}</div></div>
+        <div class="tile"><div class="k">Total time</div><div class="v">${fmtTime(x.secs)}</div><div class="s">Target ${fmtTime(x.target)} (${paceNote(x.secs, x.target)})</div></div>
       </div>
-      <table><tr><th>题型</th><th>对 / 总</th></tr>
+      <table><tr><th>Skill</th><th>Correct / Total</th></tr>
       ${Object.entries(bySkill).map(([k, [a, n]]) => `<tr><td>${esc(k)}</td><td class="n ${a === n ? "ok" : "bad"}">${a} / ${n}</td></tr>`).join("")}</table>
       <div class="actions" style="margin-top:16px">
-        ${x.remaining.length ? `<button class="primary" id="r-cont">继续做剩下的 ${x.remaining.length} 题</button>` : ""}
-        ${wrong.length ? `<button class="${x.remaining.length ? "ghost" : "primary"}" id="r-redo">错题再练一遍（${wrong.length}）</button>` : ""}
-        <button class="ghost" id="r-home">回到首页</button>
+        ${x.remaining.length ? `<button class="primary" id="r-cont">Finish the remaining ${x.remaining.length}</button>` : ""}
+        ${wrong.length ? `<button class="${x.remaining.length ? "ghost" : "primary"}" id="r-redo">Redo wrong answers (${wrong.length})</button>` : ""}
+        <button class="ghost" id="r-home">Back to home</button>
       </div>
     </div>
     <div class="card">
-      <div class="row"><h2>逐题回看</h2><button class="link" id="r-all">全部展开</button></div>
-      <p class="muted" style="font-size:13px;margin:6px 0 14px">点开任意一题，查看原题、你的选择、正确答案和解析。</p>
+      <div class="row"><h2>Question-by-question review</h2><button class="link" id="r-all">Expand all</button></div>
+      <p class="muted" style="font-size:13px;margin:6px 0 14px">Open any question to see the question, your answer, the correct answer, and the explanation.</p>
       ${x.rows.map((r, i) => `<details class="rq">
         <summary><span class="num">${i + 1}</span>
           <span>${esc(r.q.skill)} <span class="tag ${esc(r.q.difficulty)}">${r.q.difficulty}</span> <code class="muted">${r.qid}</code></span>
@@ -852,7 +844,7 @@ function openReview(sid) {
           <div class="answer-pane"><p class="prompt" style="margin-top:0">${r.q.prompt}</p>
             <ol class="choices done">${choiceList(r.q, r.choice)}</ol>
             <div class="result">${explainHtml(r.q, r.choice, r.seconds, r.target)}</div>
-            <div class="actions"><button class="ghost" data-redo1="${r.qid}">重做这题</button></div></div>
+            <div class="actions"><button class="ghost" data-redo1="${r.qid}">Redo this question</button></div></div>
         </div></details>`).join("")}
     </div>`;
   session = null; stopTimer();
@@ -861,13 +853,13 @@ function openReview(sid) {
   $("#r-back").onclick = () => show("history");
   $("#r-home").onclick = () => show("home");
   if (x.remaining.length) $("#r-cont").onclick = () => startSession(x.remaining, sess.title, sess.id);
-  if (wrong.length) $("#r-redo").onclick = () => startSession(shuffle(wrong), "错题重练");
+  if (wrong.length) $("#r-redo").onclick = () => startSession(shuffle(wrong), "Redo wrong answers");
   $("#r-all").onclick = (e) => {
     const all = [...document.querySelectorAll("details.rq")], open = !all.every((d) => d.open);
     all.forEach((d) => (d.open = open));
-    e.target.textContent = open ? "全部收起" : "全部展开";
+    e.target.textContent = open ? "Collapse all" : "Expand all";
   };
-  document.querySelectorAll("[data-redo1]").forEach((b) => (b.onclick = () => startSession([b.dataset.redo1], "单题重做")));
+  document.querySelectorAll("[data-redo1]").forEach((b) => (b.onclick = () => startSession([b.dataset.redo1], "Redo one question")));
 }
 
 // ---------- 题库 / 导入 ----------
@@ -875,31 +867,31 @@ function renderBank() {
   const qs = allQ();
   const cnt = {};
   for (const q of qs) { const k = q.domain + "|" + q.skill; (cnt[k] ||= { Easy: 0, Medium: 0, Hard: 0 })[q.difficulty]++; }
-  $("#bank-summary").innerHTML = `<table><tr><th>Domain</th><th>Skill</th><th>Easy</th><th>Medium</th><th>Hard</th><th>合计</th></tr>
+  $("#bank-summary").innerHTML = `<table><tr><th>Domain</th><th>Skill</th><th>Easy</th><th>Medium</th><th>Hard</th><th>Total</th></tr>
     ${DOMAINS.flatMap((d) => d.skills.map((sk) => {
       const c = cnt[d.name + "|" + sk] || { Easy: 0, Medium: 0, Hard: 0 };
       const t = c.Easy + c.Medium + c.Hard;
       return `<tr class="${t ? "" : "muted"}"><td>${esc(d.name)}</td><td>${esc(sk)}</td><td class="n">${c.Easy}</td><td class="n">${c.Medium}</td><td class="n">${c.Hard}</td><td class="n"><b>${t}</b></td></tr>`;
     })).join("")}
-    <tr><td colspan="5"><b>总计</b></td><td class="n"><b>${qs.length}</b></td></tr></table>`;
-  if (STATIC) { renderMyData(); return; }
-  $("#bank-imports").innerHTML = bank.imports.length ? `<table><tr><th>时间</th><th>文件</th><th>新增</th><th>更新</th><th>跳过（无答案）</th></tr>
+    <tr><td colspan="5"><b>Total</b></td><td class="n"><b>${qs.length}</b></td></tr></table>`;
+  if (CLOUD) { renderMyData(); return; }
+  $("#bank-imports").innerHTML = bank.imports.length ? `<table><tr><th>When</th><th>File</th><th>New</th><th>Updated</th><th>Skipped (no answer)</th></tr>
     ${[...bank.imports].reverse().map((i) => `<tr><td>${i.time}</td><td>${esc(i.file)}</td><td class="n">${i.new}</td><td class="n">${i.updated}</td><td class="n">${i.skipped}</td></tr>`).join("")}</table>`
-    : `<p class="muted">还没有导入过。</p>`;
+    : `<p class="muted">Nothing imported yet.</p>`;
 }
 async function importFiles(files) {
   for (const f of files) {
     const div = document.createElement("div");
-    div.className = "log"; div.textContent = `正在导入 ${f.name} …`;
+    div.className = "log"; div.textContent = `Importing ${f.name} …`;
     $("#imp-log").prepend(div);
     try {
       const r = await fetch("/api/import", { method: "POST", headers: { "X-Filename": encodeURIComponent(f.name) }, body: f });
       const j = await r.json();
       if (j.error) throw new Error(j.error);
       div.className = "log " + (j.new + j.updated ? "ok" : "bad");
-      div.textContent = `${f.name}：新增 ${j.new} 题，更新 ${j.updated} 题` + (j.skipped ? `，跳过 ${j.skipped} 题（PDF 里没有答案——导出时要勾选答案和解析）` : "") + `。题库共 ${j.total} 题。`;
+      div.textContent = `${f.name}: ${j.new} new, ${j.updated} updated` + (j.skipped ? `, ${j.skipped} skipped (no answers in the PDF; export with answers and rationales checked)` : "") + `. ${j.total} questions in the bank.`;
     } catch (e) {
-      div.className = "log bad"; div.textContent = `${f.name} 导入失败：${e.message}`;
+      div.className = "log bad"; div.textContent = `${f.name} failed to import: ${e.message}`;
     }
   }
   await reload();
@@ -916,11 +908,10 @@ drop.addEventListener("drop", (e) => {
 
 // ---------- 我的数据（仅公开网站）：备份 / 恢复 / 清空浏览器里的记录 ----------
 function renderMyData() {
-  const L = LOCAL || localLoad();
-  const h = L.history;
+  const L = LOCAL, h = L.history;
   $("#my-summary").textContent = h.attempts.length || L.vocab.words.length || h.flags.length
-    ? `当前浏览器里：作答 ${h.attempts.length} 次（${new Set(h.attempts.map((a) => a.qid)).size} 道题）· 练习 ${h.sessions.length} 轮 · 标记 ${h.flags.length} 题 · 单词 ${L.vocab.words.length} 个`
-    : "当前浏览器里还没有记录。";
+    ? `In your account: ${h.attempts.length} answers (${new Set(h.attempts.map((a) => a.qid)).size} questions) · ${h.sessions.length} sessions · ${h.flags.length} flagged · ${L.vocab.words.length} words`
+    : "Nothing saved in your account yet.";
 }
 function myLog(text, ok) {
   const div = document.createElement("div");
@@ -951,8 +942,8 @@ function cleanVocab(v) {
     qid: str(w.qid), added: str(w.added || nowStr()), updated: str(w.updated || w.added || nowStr()) })) };
 }
 $("#my-export").onclick = () => {
-  const L = LOCAL || localLoad();
-  download(`SAT练习备份_${today()}.json`,
+  const L = LOCAL;
+  download(`SAT-practice-backup_${today()}.json`,
     JSON.stringify({ app: "sat-practice", version: 1, exported: nowStr(), history: L.history, vocab: L.vocab }), "application/json");
 };
 // 接受三种文件：本站导出的备份；本地版的 data/history.json；本地版的 data/vocab.json
@@ -962,31 +953,30 @@ $("#my-import").onchange = async (e) => {
   try {
     const j = JSON.parse(await f.text());
     const h = j.history || (j.attempts ? j : null), v = j.vocab || (j.words ? j : null);
-    if (!h && !v) throw new Error("这不是 SAT 练习的备份文件");
-    const what = [h && "作答记录", v && "单词本"].filter(Boolean).join("和");
-    if (!confirm(`用 ${f.name} 里的${what}替换当前浏览器里的${what}？`)) return;
-    LOCAL ||= localLoad();
+    if (!h && !v) throw new Error("This isn't an SAT Practice backup file");
+    const what = [h && "answer history", v && "word list"].filter(Boolean).join(" and ");
+    if (!confirm(`Replace the ${what} in your account with the one in ${f.name}?`)) return;
     if (h) LOCAL.history = cleanHistory(h);
     if (v) LOCAL.vocab = cleanVocab(v);
-    localSave();
+    await localSave();
     await reload();
     renderBank(); renderVocab();
-    myLog(`已导入 ${f.name}：` + [h && `作答 ${LOCAL.history.attempts.length} 次`, v && `单词 ${LOCAL.vocab.words.length} 个`].filter(Boolean).join("，"), true);
-  } catch (err) { myLog(`${f.name} 导入失败：${err.message}`, false); }
+    myLog(`Imported ${f.name}: ` + [h && `${LOCAL.history.attempts.length} answers`, v && `${LOCAL.vocab.words.length} words`].filter(Boolean).join(", "), true);
+  } catch (err) { myLog(`${f.name} failed to import: ${err.message}`, false); }
 };
 $("#my-clear").onclick = async () => {
-  if (!confirm("清空这个浏览器里的全部作答记录、标记和单词本？清空后无法恢复（建议先导出备份）。")) return;
+  if (!confirm("Delete all answers, flags, and words saved in your account? This can't be undone (export a backup first).")) return;
   LOCAL = { history: emptyHist(), vocab: { words: [] } };
-  localSave();
+  await localSave();
   await reload();
   renderBank(); renderVocab();
-  myLog("已清空。", true);
+  myLog("Cleared.", true);
 };
-if (STATIC) {
+if (CLOUD) {
   $("#card-mydata").classList.remove("hidden");
   $("#card-import").classList.add("hidden");
   $("#card-imports").classList.add("hidden");
-  document.querySelector('#nav button[data-view="bank"]').textContent = "题库 / 我的数据";
+  document.querySelector('#nav button[data-view="bank"]').textContent = "Question Bank / My Data";
 }
 
 
@@ -1033,10 +1023,10 @@ $("#v-form").onsubmit = async (e) => {
   const qid = session && session.ids ? session.ids[session.i] : "";
   try {
     const res = await vocabOp({ action: "add", word, meaning, note: $("#v-note").value.trim(), qid });
-    $("#v-msg").textContent = res === "added" ? `已添加 “${word}”` : `“${word}” 已在单词本里，新释义已合并`;
+    $("#v-msg").textContent = res === "added" ? `Added “${word}”` : `“${word}” was already in your list; the new meaning was merged in`;
     $("#v-form").reset();
     $("#v-word").focus();
-  } catch (err) { $("#v-msg").textContent = "保存失败：" + err.message; }
+  } catch (err) { $("#v-msg").textContent = "Couldn't save: " + err.message; }
 };
 $("#v-search").oninput = (e) => { vocabQuery = e.target.value.trim().toLowerCase(); renderVocab(); };
 
@@ -1053,40 +1043,40 @@ function download(name, text, type) {
 const today = () => { const d = new Date(); return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}`; };
 $("#v-exp-csv").onclick = () => {
   const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const rows = [["English", "中文", "备注", "来源题目", "添加时间"], ...vocabForExport().map((w) => [w.word, w.meaning, w.note, w.qid, w.added])];
+  const rows = [["Word", "Meaning", "Note", "Source question", "Added"], ...vocabForExport().map((w) => [w.word, w.meaning, w.note, w.qid, w.added])];
   // 开头加 BOM，Excel 打开中文不乱码
-  download(`SAT单词本_${today()}.csv`, "\ufeff" + rows.map((r) => r.map(cell).join(",")).join("\r\n"), "text/csv;charset=utf-8");
+  download(`SAT-words_${today()}.csv`, "\ufeff" + rows.map((r) => r.map(cell).join(",")).join("\r\n"), "text/csv;charset=utf-8");
 };
 $("#v-exp-txt").onclick = () => {
   const clean = (v) => String(v ?? "").replace(/[\t\r\n]+/g, " ");
-  download(`SAT单词本_${today()}.txt`, vocabForExport().map((w) => `${clean(w.word)}\t${clean(w.meaning)}`).join("\r\n"), "text/plain;charset=utf-8");
+  download(`SAT-words_${today()}.txt`, vocabForExport().map((w) => `${clean(w.word)}\t${clean(w.meaning)}`).join("\r\n"), "text/plain;charset=utf-8");
 };
 
 function renderVocab() {
   const all = [...vocab.words].reverse();
   const list = vocabQuery ? all.filter((w) => (w.word + " " + w.meaning + " " + (w.note || "")).toLowerCase().includes(vocabQuery)) : all;
   $("#v-count").textContent = vocab.words.length;
-  $("#v-exp-scope").textContent = vocabQuery ? `（仅搜索结果 ${list.length} 个）` : `（全部 ${vocab.words.length} 个）`;
+  $("#v-exp-scope").textContent = vocabQuery ? ` (${list.length} search results)` : ` (all ${vocab.words.length})`;
   $("#v-list").innerHTML = list.length ? list.map((w) => `
     <li data-id="${w.id}">
       <div class="vw"><b>${esc(w.word)}</b><span class="vm">${esc(w.meaning)}</span></div>
       ${w.note ? `<div class="vn">${esc(w.note)}</div>` : ""}
-      <div class="vmeta">${esc(w.added.slice(5))}${w.qid ? ` · 来自题目 <code>${esc(w.qid)}</code>` : ""}
-        <span class="vact"><button class="link" data-edit>编辑</button> <button class="link" data-del>删除</button></span></div>
+      <div class="vmeta">${esc(w.added.slice(5))}${w.qid ? ` · from question <code>${esc(w.qid)}</code>` : ""}
+        <span class="vact"><button class="link" data-edit>Edit</button> <button class="link" data-del>Delete</button></span></div>
     </li>`).join("")
-    : `<li class="empty">${vocab.words.length ? "没有匹配的单词" : "还没有单词。<br>在上面输入，或在题目里选中一个词，点“＋ 单词本”。"}</li>`;
+    : `<li class="empty">${vocab.words.length ? "No matching words" : "No words yet.<br>Type one above, or select a word in a question and click “+ Words”."}</li>`;
   $("#v-list").querySelectorAll("li[data-id]").forEach((li) => {
     const w = vocab.words.find((x) => x.id === li.dataset.id);
     li.querySelector("[data-del]").onclick = async () => {
-      if (!confirm(`从单词本删除 “${w.word}”？`)) return;
+      if (!confirm(`Delete “${w.word}” from your word list?`)) return;
       await vocabOp({ action: "delete", id: w.id });
     };
     li.querySelector("[data-edit]").onclick = () => {
       li.innerHTML = `<form class="vedit">
         <input name="word" value="${esc(w.word)}" placeholder="English">
-        <input name="meaning" value="${esc(w.meaning)}" placeholder="中文">
-        <input name="note" value="${esc(w.note || "")}" placeholder="备注（可选）">
-        <div><button class="primary sm">保存</button> <button type="button" class="ghost sm" data-cancel>取消</button></div></form>`;
+        <input name="meaning" value="${esc(w.meaning)}" placeholder="Meaning">
+        <input name="note" value="${esc(w.note || "")}" placeholder="Note (optional)">
+        <div><button class="primary sm">Save</button> <button type="button" class="ghost sm" data-cancel>Cancel</button></div></form>`;
       const f = li.querySelector("form");
       f.meaning.focus();
       f.querySelector("[data-cancel]").onclick = renderVocab;
@@ -1174,12 +1164,12 @@ function annotateBlock(el, matchers) {
       const rest = after.splitText(best.r[0].length);
       const hit = document.createElement("span");
       hit.className = "vhit";
-      hit.title = `单词本：${best.m.w.word} — ${best.m.w.meaning}`;
+      hit.title = `Word list: ${best.m.w.word} — ${best.m.w.meaning}`;
       after.replaceWith(hit);
       hit.append(after);
       const g = document.createElement("span");
       g.className = "vgloss";
-      g.textContent = `（${best.m.w.meaning}）`;
+      g.textContent = ` (${best.m.w.meaning})`;
       hit.append(g);
       node = rest;
     }
@@ -1199,6 +1189,47 @@ function annotateVisible() {
 
 applySubject();
 // ---------- 启动 ----------
-$("#hero").innerHTML = `<div class="tile"><div class="k">正在加载题库…</div><div class="s">第一次打开需要几秒钟</div></div>`;
-reload().then(() => show(allQ().length ? "home" : "bank"))
-  .catch((e) => { $("#hero").innerHTML = `<div class="tile"><div class="k">加载失败</div><div class="s">${esc(e.message)}，请刷新重试</div></div>`; });
+function boot() {
+  $("#hero").innerHTML = `<div class="tile"><div class="k">Loading questions…</div><div class="s">The first load takes a few seconds</div></div>`;
+  return reload().then(() => show(allQ().length ? "home" : "bank"))
+    .catch((e) => { $("#hero").innerHTML = `<div class="tile"><div class="k">Failed to load</div><div class="s">${esc(e.message)}. Please refresh.</div></div>`; });
+}
+
+// ---------- 登录（仅网站模式） ----------
+function showLogin() {
+  session = null; stopTimer();
+  $("#login").classList.remove("hidden");
+  $("#who").classList.add("hidden");
+  setTimeout(() => $("#login-user").focus(), 0);
+}
+function signedIn(name) {
+  $("#login").classList.add("hidden");
+  $("#who-name").textContent = name;
+  $("#who").classList.remove("hidden");
+  LOCAL = null;
+  return boot();
+}
+$("#login-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const btn = $("#login-form button"), msg = $("#login-msg");
+  btn.disabled = true; msg.textContent = "Signing in…";
+  try {
+    const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: $("#login-user").value, password: $("#login-pass").value }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "Sign-in failed (HTTP " + r.status + ")");
+    $("#login-pass").value = ""; msg.textContent = "";
+    await signedIn(j.user);
+  } catch (err) { msg.textContent = err.message; }
+  finally { btn.disabled = false; }
+};
+$("#logout").onclick = async () => {
+  if (session && !session.finished && !confirm("You're in the middle of a session. Sign out anyway? (Submitted answers are kept.)")) return;
+  await fetch("/api/logout", { method: "POST" }).catch(() => {});
+  location.reload();
+};
+
+if (CLOUD) {
+  fetch("/api/me").then((r) => (r.ok ? r.json().then((j) => signedIn(j.user)) : showLogin()))
+    .catch(() => showLogin());
+} else boot();

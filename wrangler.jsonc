@@ -1,15 +1,28 @@
-// 公开网站（纯静态）部署配置。更新网站：
+// 网站 https://sat.chenxu.org 的部署配置（Cloudflare Worker + 静态资源 + D1）。更新网站：
 //   python build_site.py && npx wrangler deploy
+// 添加用户 / 改密码：python add_user.py <用户名>
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "sat-practice",
+  "main": "worker/index.js",
   "compatibility_date": "2026-11-27",
   "observability": {
     "enabled": true
   },
   "assets": {
-    "directory": "dist"
+    "directory": "dist",
+    "binding": "ASSETS",
+    // 每个请求先经过 worker：题库和图片要先检查登录
+    "run_worker_first": true
   },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "sat-practice",
+      "database_id": "f4bdb63e-2857-47e4-afe2-dc7541e0a2a6"
+    }
+  ],
+  "workers_dev": false,
   "routes": [
     { "pattern": "sat.chenxu.org", "custom_domain": true }
   ]
