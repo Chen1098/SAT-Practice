@@ -42,9 +42,9 @@ async function currentUser(req, env) {
   const token = cookieToken(req);
   if (!token) return null;
   const row = await env.DB.prepare(
-    "SELECT s.username, u.display FROM sessions s JOIN users u ON u.username = s.username WHERE s.token_hash = ? AND s.expires > ?",
+    "SELECT s.username, u.display, u.is_admin FROM sessions s JOIN users u ON u.username = s.username WHERE s.token_hash = ? AND s.expires > ?",
   ).bind(await sha256(token), now()).first();
-  return row ? { username: row.username, display: row.display } : null;
+  return row ? { username: row.username, display: row.display, admin: !!row.is_admin } : null;
 }
 
 async function login(req, env) {
@@ -58,7 +58,7 @@ async function login(req, env) {
     .bind(username, t - FAIL_WINDOW).first("n");
   if (fails >= MAX_FAILS) return json({ error: "Too many failed attempts. Try again in 15 minutes." }, 429);
 
-  const user = await env.DB.prepare("SELECT display, salt, hash FROM users WHERE username = ?").bind(username).first();
+  const user = await env.DB.prepare("SELECT display, salt, hash, is_admin FROM users WHERE username = ?").bind(username).first();
   // 用户不存在时也算一次哈希，响应时间不暴露用户名是否存在
   const hash = await pbkdf2(password, user ? user.salt : "00".repeat(16));
   if (!user || !sameString(hash, user.hash)) {
@@ -76,7 +76,7 @@ async function login(req, env) {
     env.DB.prepare("DELETE FROM sessions WHERE expires < ?").bind(t),
     env.DB.prepare("DELETE FROM login_failures WHERE username = ?").bind(username),
   ]);
-  return json({ user: user.display }, 200, { "Set-Cookie": sessionCookie(token, maxAge) });
+  return json({ user: user.display, admin: !!user.is_admin }, 200, { "Set-Cookie": sessionCookie(token, maxAge) });
 }
 
 async function api(req, env, path) {
@@ -90,7 +90,36 @@ async function api(req, env, path) {
   const user = await currentUser(req, env);
   if (!user) return json({ error: "Please sign in" }, 401);
 
-  if (path === "/api/me" && req.method === "GET") return json({ user: user.display });
+  if (path === "/api/me" && req.method === "GET") return json({ user: user.display, admin: user.admin });
+
+  // 管理员：查看所有用户的概况和某个用户的完整记录（只读）
+  if (path.startsWith("/api/admin/")) {
+    if (!user.admin || req.method !== "GET") return json({ error: "Admins only" }, 403);
+    if (path === "/api/admin/users") {
+      const { results } = await env.DB.prepare(
+        "SELECT u.username, u.display, u.is_admin, d.data FROM users u LEFT JOIN userdata d ON d.username = u.username ORDER BY u.display COLLATE NOCASE",
+      ).all();
+      const weekAgo = now() - 7 * 86400;
+      return json({ users: results.map((r) => {
+        let a = [];
+        try { a = JSON.parse(r.data || "{}").history?.attempts || []; } catch {}
+        return {
+          username: r.username, display: r.display, admin: !!r.is_admin,
+          answers: a.length, correct: a.filter((x) => x.correct).length, questions: new Set(a.map((x) => x.qid)).size,
+          week: a.filter((x) => x.ts > weekAgo).length, last: a.reduce((m, x) => Math.max(m, x.ts || 0), 0),
+        };
+      }) });
+    }
+    if (path === "/api/admin/data") {
+      const name = (new URL(req.url).searchParams.get("user") || "").toLowerCase();
+      const row = await env.DB.prepare(
+        "SELECT u.display, d.data FROM users u LEFT JOIN userdata d ON d.username = u.username WHERE u.username = ?",
+      ).bind(name).first();
+      if (!row) return json({ error: "No such user" }, 404);
+      return json({ user: row.display, data: JSON.parse(row.data || "{}") });
+    }
+    return json({ error: "Not found" }, 404);
+  }
   if (path === "/api/data" && req.method === "GET") {
     const data = await env.DB.prepare("SELECT data FROM userdata WHERE username = ?").bind(user.username).first("data");
     return new Response(data || "{}", { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });

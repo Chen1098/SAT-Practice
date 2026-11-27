@@ -16,9 +16,11 @@
     <button data-view="stats">Weak Areas</button>
     <button data-view="history">History</button>
     <button data-view="bank">Question Bank / Import</button>
+    <button data-view="admin" id="nav-admin" class="hidden">Students</button>
   </nav>
   <div id="who" class="hidden"><span id="who-name"></span> · <button class="link" id="logout">Sign out</button></div>
 </header>
+<div id="viewing" class="hidden">Viewing <b id="viewing-name"></b>'s records (read-only) · <button class="link" id="viewing-exit">Back to my account</button></div>
 
 <main>
   <!-- 练习设置 -->
@@ -101,6 +103,9 @@
 
   <!-- 统计 -->
   <section id="view-stats" class="view hidden"></section>
+
+  <!-- 管理员 -->
+  <section id="view-admin" class="view hidden"></section>
 
   <!-- 历史 -->
   <section id="view-history" class="view hidden">

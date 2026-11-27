@@ -275,3 +275,7 @@ img.mimg { max-width: 100%; height: auto; vertical-align: middle; }
 #login-form h2, #login-form p { margin: 0; }
 #login-form input { font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
 #login-msg { min-height: 1.2em; font-size: 14px; }
+
+/* 管理员查看他人记录时的提示条 */
+#viewing { position: sticky; top: 0; z-index: 20; background: var(--warn-soft); color: var(--ink); border-bottom: 1px solid var(--warn); padding: 8px 16px; text-align: center; font-size: 14px; }
+#viewing.hidden { display: none; }

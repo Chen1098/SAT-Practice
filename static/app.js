@@ -123,6 +123,7 @@ function localVocabOp(data) {  // 和 app.py 的 vocab_op 同样的规则
 }
 
 async function localApi(path, data) {
+  if (VIEWING && path !== "/api/state") throw new Error(`You're viewing ${VIEWING}'s records (read-only). Go back to your own account to practice.`);
   LOCAL ||= await localLoad();
   if (path === "/api/state") {
     if (!BANK_CACHE) {
@@ -218,6 +219,7 @@ function show(view) {
   if (view === "stats") renderStats();
   if (view === "history") renderHistory();
   if (view === "bank") renderBank();
+  if (view === "admin") renderAdmin();
 }
 document.querySelectorAll("#nav button").forEach((b) => b.addEventListener("click", () => {
   if (session && !session.finished && !confirm("You're in the middle of a session. Leave anyway? (Submitted answers are kept.)")) return;
@@ -317,7 +319,7 @@ document.querySelectorAll("#subj button").forEach((b) => (b.onclick = () => {
   try { localStorage.setItem("sat-subj", SUBJ); } catch {}
   applySubject();
   const cur = document.querySelector("#nav button.on")?.dataset.view;
-  show(["stats", "history", "bank"].includes(cur) ? cur : "home");
+  show(["stats", "history", "bank", "admin"].includes(cur) ? cur : "home");
 }));
 
 // 最大余数法：按权重把 n 分成整数份
@@ -452,6 +454,7 @@ function paceNote(sec, target) {
 // sid 不传 = 新开一轮；传入已有轮次 = 继续做这一轮剩下的题
 function startSession(ids, title, sid) {
   if (!ids.length) return;
+  if (VIEWING) { alert(`You're viewing ${VIEWING}'s records (read-only). Click “Back to my account” to practice.`); return; }
   if (!sid) {
     sid = "s" + Date.now();
     hist.sessions.push({ id: sid, title, started: Date.now() / 1000 | 0, qids: ids });
@@ -949,6 +952,7 @@ $("#my-export").onclick = () => {
 // 接受三种文件：本站导出的备份；本地版的 data/history.json；本地版的 data/vocab.json
 $("#my-import").onchange = async (e) => {
   const f = e.target.files[0]; e.target.value = "";
+  if (VIEWING) return myLog("Go back to your own account first.", false);
   if (!f) return;
   try {
     const j = JSON.parse(await f.text());
@@ -965,6 +969,7 @@ $("#my-import").onchange = async (e) => {
   } catch (err) { myLog(`${f.name} failed to import: ${err.message}`, false); }
 };
 $("#my-clear").onclick = async () => {
+  if (VIEWING) return myLog("Go back to your own account first.", false);
   if (!confirm("Delete all answers, flags, and words saved in your account? This can't be undone (export a backup first).")) return;
   LOCAL = { history: emptyHist(), vocab: { words: [] } };
   await localSave();
@@ -1202,7 +1207,8 @@ function showLogin() {
   $("#who").classList.add("hidden");
   setTimeout(() => $("#login-user").focus(), 0);
 }
-function signedIn(name) {
+function signedIn(name, admin) {
+  $("#nav-admin").classList.toggle("hidden", !admin);
   $("#login").classList.add("hidden");
   $("#who-name").textContent = name;
   $("#who").classList.remove("hidden");
@@ -1219,7 +1225,7 @@ $("#login-form").onsubmit = async (e) => {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || "Sign-in failed (HTTP " + r.status + ")");
     $("#login-pass").value = ""; msg.textContent = "";
-    await signedIn(j.user);
+    await signedIn(j.user, j.admin);
   } catch (err) { msg.textContent = err.message; }
   finally { btn.disabled = false; }
 };
@@ -1229,7 +1235,52 @@ $("#logout").onclick = async () => {
   location.reload();
 };
 
+// ---------- 管理员：Students 页 + 只读查看某个学生的记录 ----------
+// 查看时把 hist / vocab 换成该学生的数据，现有的 Weak Areas / History / 逐题回看页面直接复用；
+// 期间任何写操作都会被 localApi 拦下，不会改动任何人的数据。
+let VIEWING = null;
+async function renderAdmin() {
+  const el = $("#view-admin");
+  el.innerHTML = `<div class="card"><h2>Students</h2><p class="muted">Loading…</p></div>`;
+  try {
+    const r = await fetch("/api/admin/users");
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
+    el.innerHTML = `<div class="card"><h2>Students</h2>
+      <table><tr><th>User</th><th>Questions</th><th>Answers</th><th>Accuracy</th><th>Last 7 days</th><th>Last active</th><th></th></tr>
+      ${j.users.map((u) => `<tr><td><b>${esc(u.display)}</b>${u.admin ? ` <span class="muted">admin</span>` : ""}</td>
+        <td class="n">${u.questions}</td><td class="n">${u.answers}</td>
+        <td class="n"${u.answers ? ` style="color:${accColor(pct(u.correct, u.answers))}"` : ""}>${u.answers ? pct(u.correct, u.answers) + "%" : "—"}</td>
+        <td class="n">${u.week}</td><td>${u.last ? fmtWhen(u.last) : "never"}</td>
+        <td><button class="link" data-view-user="${esc(u.username)}">View records →</button></td></tr>`).join("")}</table>
+      <p class="muted" style="font-size:13px;margin:12px 0 0">“View records” shows that student's Weak Areas, History, and question-by-question reviews (read-only). Use the Reading &amp; Writing / Math switch to see each subject.</p></div>`;
+    el.querySelectorAll("[data-view-user]").forEach((b) => (b.onclick = () => viewAs(b.dataset.viewUser)));
+  } catch (e) {
+    el.innerHTML = `<div class="card"><h2>Students</h2><p class="bad">Couldn't load: ${esc(e.message)}</p></div>`;
+  }
+}
+async function viewAs(username) {
+  const r = await fetch("/api/admin/data?user=" + encodeURIComponent(username));
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { $("#view-admin").insertAdjacentHTML("afterbegin", `<div class="log bad">${esc(j.error || "HTTP " + r.status)}</div>`); return; }
+  VIEWING = j.user;
+  hist = { ...emptyHist(), ...(j.data.history || {}) };
+  vocab = { words: [], ...(j.data.vocab || {}) };
+  $("#viewing-name").textContent = j.user;
+  $("#viewing").classList.remove("hidden");
+  renderVocab();
+  show("stats");
+}
+async function stopViewing() {
+  VIEWING = null;
+  $("#viewing").classList.add("hidden");
+  await reload();
+  renderVocab();
+  show("admin");
+}
+$("#viewing-exit").onclick = stopViewing;
+
 if (CLOUD) {
-  fetch("/api/me").then((r) => (r.ok ? r.json().then((j) => signedIn(j.user)) : showLogin()))
+  fetch("/api/me").then((r) => (r.ok ? r.json().then((j) => signedIn(j.user, j.admin)) : showLogin()))
     .catch(() => showLogin());
 } else boot();
