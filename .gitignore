@@ -15,3 +15,13 @@ venv/
 Thumbs.db
 .vscode/
 .idea/
+
+# 公开网站构建产物（python build_site.py 生成）
+dist/
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+!.env.example
+.wrangler/

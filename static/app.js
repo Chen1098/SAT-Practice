@@ -76,7 +76,91 @@ const fmtTime = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const accColor = (a) => (a >= 80 ? "var(--ok)" : a >= 60 ? "var(--warn)" : "var(--bad)");
 
+// 两种运行方式：
+//   本地（python app.py）：数据存在 data/*.json，通过 /api/* 读写
+//   公开网站（build_site.py 生成的纯静态站，页面带 <meta name="sat-mode" content="static">）：
+//     题库从 /data/bank.json 读，作答记录/标记/单词本存在访客自己浏览器的 localStorage 里。
+//     localApi 按 app.py 的同样逻辑处理这些请求，所以下面的页面代码两种方式通用。
+const STATIC = document.querySelector('meta[name="sat-mode"]')?.content === "static";
+const LS_KEY = "sat-practice-data-v1";
+let LOCAL = null;   // 静态模式下"服务器端"那份数据：{ history, vocab }
+let BANK_CACHE = null;
+
+const emptyHist = () => ({ attempts: [], flags: [], sessions: [] });
+function localLoad() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(LS_KEY) || "null"); } catch {}
+  d ||= {};
+  d.history = { ...emptyHist(), ...(d.history || {}) };
+  d.vocab = { words: [], ...(d.vocab || {}) };
+  return d;
+}
+function localSave() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(LOCAL)); }
+  catch { throw new Error("浏览器不允许保存数据（可能是无痕模式或存储已满）"); }
+}
+const nowStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+
+function localVocabOp(data) {  // 和 app.py 的 vocab_op 同样的规则
+  const words = LOCAL.vocab.words, now = nowStr();
+  let result;
+  if (data.action === "add") {
+    const word = String(data.word || "").split(/\s+/).filter(Boolean).join(" ");
+    if (!word) throw new Error("英文不能为空");
+    const meaning = String(data.meaning || "").trim(), note = String(data.note || "").trim();
+    const old = words.find((w) => w.word.toLowerCase() === word.toLowerCase());
+    if (old) {
+      if (meaning && !old.meaning.includes(meaning)) old.meaning = old.meaning ? `${old.meaning}；${meaning}` : meaning;
+      if (note) old.note = note;
+      old.updated = now; result = "updated";
+    } else {
+      words.push({ id: "w" + Date.now(), word, meaning, note, qid: data.qid || "", added: now, updated: now });
+      result = "added";
+    }
+  } else if (data.action === "update") {
+    const w = words.find((x) => x.id === data.id);
+    if (!w) throw new Error("找不到这个单词");
+    for (const k of ["word", "meaning", "note"]) {
+      if (k in data) w[k] = k === "word" ? String(data[k]).split(/\s+/).filter(Boolean).join(" ") : String(data[k]).trim();
+    }
+    w.updated = now; result = "updated";
+  } else if (data.action === "delete") {
+    LOCAL.vocab.words = words.filter((w) => w.id !== data.id); result = "deleted";
+  } else throw new Error("未知操作");
+  localSave();
+  return { result, vocab: structuredClone(LOCAL.vocab) };
+}
+
+async function localApi(path, data) {
+  LOCAL ||= localLoad();
+  if (path === "/api/state") {
+    if (!BANK_CACHE) {
+      const r = await fetch("/data/bank.json");
+      if (!r.ok) throw new Error("题库加载失败（HTTP " + r.status + "）");
+      BANK_CACHE = await r.json();
+    }
+    return { bank: BANK_CACHE, history: structuredClone(LOCAL.history), vocab: structuredClone(LOCAL.vocab) };
+  }
+  if (path === "/api/vocab") return localVocabOp(data);
+  const h = LOCAL.history;
+  if (path === "/api/attempt") {
+    h.attempts.push({ qid: data.qid, choice: data.choice, correct: !!data.correct,
+      seconds: data.seconds | 0, ts: Date.now() / 1000 | 0, sid: data.sid || "" });
+  } else if (path === "/api/session") {
+    const old = h.sessions.find((x) => x.id === data.id);
+    if (old) old.qids = data.qids;
+    else h.sessions.push({ id: data.id, title: data.title, started: Date.now() / 1000 | 0, qids: data.qids });
+  } else if (path === "/api/flag") {
+    const flags = new Set(h.flags);
+    data.flagged ? flags.add(data.qid) : flags.delete(data.qid);
+    h.flags = [...flags].sort();
+  } else throw new Error("未知请求 " + path);
+  localSave();
+  return { ok: true };
+}
+
 async function api(path, body) {
+  if (STATIC) return localApi(path, body);
   const r = await fetch(path, body === undefined ? {} : {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
@@ -716,7 +800,7 @@ function renderHistory() {
       const q = bank.questions[a.qid] || { skill: "?", difficulty: "?", answer: "?" };
       return `<tr><td class="n">${fmtWhen(a.ts)}</td>
         <td><code>${a.qid}</code></td><td>${esc(q.skill)}</td><td>${q.difficulty}</td>
-        <td class="${a.correct ? "ok" : "bad"}">${a.choice} ${a.correct ? "✓" : "✗（" + q.answer + "）"}</td><td class="n">${fmtTime(a.seconds)}</td>
+        <td class="${a.correct ? "ok" : "bad"}">${esc(a.choice)} ${a.correct ? "✓" : "✗（" + q.answer + "）"}</td><td class="n">${fmtTime(a.seconds)}</td>
         <td>${a.sid ? `<button class="link" data-open="${esc(a.sid)}">所在练习</button> · ` : ""}${bank.questions[a.qid] ? `<button class="link" data-redo="${a.qid}">重做</button>` : ""}</td></tr>`;
     }).join("")}</table>`;
   document.querySelectorAll("[data-redo]").forEach((b) => (b.onclick = () => startSession([b.dataset.redo], "单题重做")));
@@ -762,7 +846,7 @@ function openReview(sid) {
         <summary><span class="num">${i + 1}</span>
           <span>${esc(r.q.skill)} <span class="tag ${esc(r.q.difficulty)}">${r.q.difficulty}</span> <code class="muted">${r.qid}</code></span>
           <span class="tmc n ${r.seconds > r.target ? "bad" : "muted"}">${fmtTime(r.seconds)} / ${fmtTime(r.target)}</span>
-          <span class="mark ${r.correct ? "ok" : "bad"}">${r.choice} ${r.correct ? "✓" : "✗"}</span></summary>
+          <span class="mark ${r.correct ? "ok" : "bad"}">${esc(r.choice)} ${r.correct ? "✓" : "✗"}</span></summary>
         <div class="rq-body">
           <article class="passage">${stemHtml(r.q)}</article>
           <div class="answer-pane"><p class="prompt" style="margin-top:0">${r.q.prompt}</p>
@@ -798,6 +882,7 @@ function renderBank() {
       return `<tr class="${t ? "" : "muted"}"><td>${esc(d.name)}</td><td>${esc(sk)}</td><td class="n">${c.Easy}</td><td class="n">${c.Medium}</td><td class="n">${c.Hard}</td><td class="n"><b>${t}</b></td></tr>`;
     })).join("")}
     <tr><td colspan="5"><b>总计</b></td><td class="n"><b>${qs.length}</b></td></tr></table>`;
+  if (STATIC) { renderMyData(); return; }
   $("#bank-imports").innerHTML = bank.imports.length ? `<table><tr><th>时间</th><th>文件</th><th>新增</th><th>更新</th><th>跳过（无答案）</th></tr>
     ${[...bank.imports].reverse().map((i) => `<tr><td>${i.time}</td><td>${esc(i.file)}</td><td class="n">${i.new}</td><td class="n">${i.updated}</td><td class="n">${i.skipped}</td></tr>`).join("")}</table>`
     : `<p class="muted">还没有导入过。</p>`;
@@ -828,6 +913,81 @@ drop.addEventListener("drop", (e) => {
   e.preventDefault(); drop.classList.remove("over");
   importFiles([...e.dataTransfer.files].filter((f) => f.name.toLowerCase().endsWith(".pdf")));
 });
+
+// ---------- 我的数据（仅公开网站）：备份 / 恢复 / 清空浏览器里的记录 ----------
+function renderMyData() {
+  const L = LOCAL || localLoad();
+  const h = L.history;
+  $("#my-summary").textContent = h.attempts.length || L.vocab.words.length || h.flags.length
+    ? `当前浏览器里：作答 ${h.attempts.length} 次（${new Set(h.attempts.map((a) => a.qid)).size} 道题）· 练习 ${h.sessions.length} 轮 · 标记 ${h.flags.length} 题 · 单词 ${L.vocab.words.length} 个`
+    : "当前浏览器里还没有记录。";
+}
+function myLog(text, ok) {
+  const div = document.createElement("div");
+  div.className = "log " + (ok ? "ok" : "bad"); div.textContent = text;
+  $("#my-log").prepend(div);
+}
+// 只保留形状正确的记录，防止导入格式不对的文件把页面弄坏
+function cleanHistory(h) {
+  const str = (v) => (typeof v === "string" ? v : String(v ?? ""));
+  const out = emptyHist();
+  for (const a of Array.isArray(h?.attempts) ? h.attempts : []) {
+    if (!a || !a.qid) continue;
+    out.attempts.push({ qid: str(a.qid), choice: str(a.choice), correct: !!a.correct,
+      seconds: Math.max(0, a.seconds | 0), ts: a.ts | 0, sid: str(a.sid) });
+  }
+  out.flags = (Array.isArray(h?.flags) ? h.flags : []).map(str);
+  for (const s of Array.isArray(h?.sessions) ? h.sessions : []) {
+    if (!s || !s.id) continue;
+    out.sessions.push({ id: str(s.id), title: str(s.title), started: s.started | 0,
+      qids: (Array.isArray(s.qids) ? s.qids : []).map(str), ...(s.inferred ? { inferred: true } : {}) });
+  }
+  return out;
+}
+function cleanVocab(v) {
+  const str = (x) => (typeof x === "string" ? x : String(x ?? ""));
+  return { words: (Array.isArray(v?.words) ? v.words : []).filter((w) => w && w.word).map((w, i) => ({
+    id: str(w.id || "w" + Date.now() + i), word: str(w.word), meaning: str(w.meaning), note: str(w.note),
+    qid: str(w.qid), added: str(w.added || nowStr()), updated: str(w.updated || w.added || nowStr()) })) };
+}
+$("#my-export").onclick = () => {
+  const L = LOCAL || localLoad();
+  download(`SAT练习备份_${today()}.json`,
+    JSON.stringify({ app: "sat-practice", version: 1, exported: nowStr(), history: L.history, vocab: L.vocab }), "application/json");
+};
+// 接受三种文件：本站导出的备份；本地版的 data/history.json；本地版的 data/vocab.json
+$("#my-import").onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    const h = j.history || (j.attempts ? j : null), v = j.vocab || (j.words ? j : null);
+    if (!h && !v) throw new Error("这不是 SAT 练习的备份文件");
+    const what = [h && "作答记录", v && "单词本"].filter(Boolean).join("和");
+    if (!confirm(`用 ${f.name} 里的${what}替换当前浏览器里的${what}？`)) return;
+    LOCAL ||= localLoad();
+    if (h) LOCAL.history = cleanHistory(h);
+    if (v) LOCAL.vocab = cleanVocab(v);
+    localSave();
+    await reload();
+    renderBank(); renderVocab();
+    myLog(`已导入 ${f.name}：` + [h && `作答 ${LOCAL.history.attempts.length} 次`, v && `单词 ${LOCAL.vocab.words.length} 个`].filter(Boolean).join("，"), true);
+  } catch (err) { myLog(`${f.name} 导入失败：${err.message}`, false); }
+};
+$("#my-clear").onclick = async () => {
+  if (!confirm("清空这个浏览器里的全部作答记录、标记和单词本？清空后无法恢复（建议先导出备份）。")) return;
+  LOCAL = { history: emptyHist(), vocab: { words: [] } };
+  localSave();
+  await reload();
+  renderBank(); renderVocab();
+  myLog("已清空。", true);
+};
+if (STATIC) {
+  $("#card-mydata").classList.remove("hidden");
+  $("#card-import").classList.add("hidden");
+  $("#card-imports").classList.add("hidden");
+  document.querySelector('#nav button[data-view="bank"]').textContent = "题库 / 我的数据";
+}
 
 
 // ---------- 单词本（左侧抽屉） ----------
@@ -1039,4 +1199,6 @@ function annotateVisible() {
 
 applySubject();
 // ---------- 启动 ----------
-reload().then(() => show(allQ().length ? "home" : "bank"));
+$("#hero").innerHTML = `<div class="tile"><div class="k">正在加载题库…</div><div class="s">第一次打开需要几秒钟</div></div>`;
+reload().then(() => show(allQ().length ? "home" : "bank"))
+  .catch((e) => { $("#hero").innerHTML = `<div class="tile"><div class="k">加载失败</div><div class="s">${esc(e.message)}，请刷新重试</div></div>`; });

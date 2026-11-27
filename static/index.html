@@ -121,7 +121,18 @@
 
   <!-- 题库 -->
   <section id="view-bank" class="view hidden">
-    <div class="card">
+    <div class="card hidden" id="card-mydata">
+      <h2>我的数据</h2>
+      <p class="muted">你的作答记录、标记和单词本只保存在<b>这台设备的这个浏览器</b>里，不会上传。换设备或清理浏览器数据前，先导出备份；导入备份会<b>替换</b>当前浏览器里的记录。</p>
+      <div id="my-summary" class="muted" style="margin:10px 0"></div>
+      <div class="actions" style="margin:0">
+        <button class="primary" id="my-export">导出备份（.json）</button>
+        <label class="ghost btnlike">导入备份…<input type="file" id="my-import" accept=".json,application/json" hidden></label>
+        <button class="ghost" id="my-clear">清空我的记录</button>
+      </div>
+      <div id="my-log"></div>
+    </div>
+    <div class="card" id="card-import">
       <h2>导入 PDF</h2>
       <p class="muted">请用 College Board Question Bank 导出时<b>勾选了答案和解析</b>的 PDF。同一道题（Question ID 相同）重复导入会自动覆盖，不会重复。</p>
       <label class="drop" id="drop">
@@ -134,7 +145,7 @@
       <h2>题库概况</h2>
       <div id="bank-summary"></div>
     </div>
-    <div class="card">
+    <div class="card" id="card-imports">
       <h2>导入记录</h2>
       <div id="bank-imports"></div>
     </div>

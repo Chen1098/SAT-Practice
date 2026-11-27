@@ -1,0 +1,16 @@
+// 公开网站（纯静态）部署配置。更新网站：
+//   python build_site.py && npx wrangler deploy
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sat-practice",
+  "compatibility_date": "2026-11-27",
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": "dist"
+  },
+  "routes": [
+    { "pattern": "sat.chenxu.org", "custom_domain": true }
+  ]
+}
