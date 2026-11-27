@@ -1252,12 +1252,59 @@ async function renderAdmin() {
         <td class="n">${u.questions}</td><td class="n">${u.answers}</td>
         <td class="n"${u.answers ? ` style="color:${accColor(pct(u.correct, u.answers))}"` : ""}>${u.answers ? pct(u.correct, u.answers) + "%" : "—"}</td>
         <td class="n">${u.week}</td><td>${u.last ? fmtWhen(u.last) : "never"}</td>
-        <td><button class="link" data-view-user="${esc(u.username)}">View records →</button></td></tr>`).join("")}</table>
-      <p class="muted" style="font-size:13px;margin:12px 0 0">“View records” shows that student's Weak Areas, History, and question-by-question reviews (read-only). Use the Reading &amp; Writing / Math switch to see each subject.</p></div>`;
+        <td><button class="link" data-view-user="${esc(u.username)}">View records →</button> ·
+          <button class="link" data-reset-user="${esc(u.display)}">Reset password</button></td></tr>`).join("")}</table>
+      <div id="adm-reset"></div>
+      <p class="muted" style="font-size:13px;margin:12px 0 0">“View records” shows that student's Weak Areas, History, and question-by-question reviews (read-only). Use the Reading &amp; Writing / Math switch to see each subject.</p></div>
+      <div class="card"><h2>Create an account</h2>
+        <form id="adm-new" class="admform" autocomplete="off">
+          <input name="username" placeholder="Username" autocapitalize="none" spellcheck="false">
+          <input name="password" placeholder="Password" autocomplete="new-password">
+          <label class="inline"><input type="checkbox" name="admin"> Admin (can see everyone's records and create accounts)</label>
+          <button class="primary">Create</button>
+        </form>
+        <p class="muted" style="font-size:13px;margin:8px 0 0">Usernames aren't case-sensitive when signing in. Passwords need at least 4 characters.</p>
+        <div id="adm-log"></div></div>`;
     el.querySelectorAll("[data-view-user]").forEach((b) => (b.onclick = () => viewAs(b.dataset.viewUser)));
+    el.querySelectorAll("[data-reset-user]").forEach((b) => (b.onclick = () => resetForm(b.dataset.resetUser)));
+    $("#adm-new").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const ok = await adminPost("/api/admin/users", { username: f.username.value.trim(), password: f.password.value, admin: f.admin.checked });
+      if (ok) { await renderAdmin(); adminLog(`Created “${f.username.value.trim()}”. Send them the site link with their username and password.`, true); }
+    };
   } catch (e) {
     el.innerHTML = `<div class="card"><h2>Students</h2><p class="bad">Couldn't load: ${esc(e.message)}</p></div>`;
   }
+}
+function adminLog(text, ok) {
+  const div = document.createElement("div");
+  div.className = "log " + (ok ? "ok" : "bad"); div.textContent = text;
+  $("#adm-log")?.prepend(div);
+}
+async function adminPost(path, body) {
+  try {
+    const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
+    return true;
+  } catch (e) { adminLog(e.message, false); return false; }
+}
+function resetForm(name) {
+  $("#adm-reset").innerHTML = `<form class="admform" autocomplete="off" style="margin-top:12px">
+    <b>New password for ${esc(name)}:</b>
+    <input name="password" placeholder="New password" autocomplete="new-password">
+    <button class="primary sm">Save</button> <button type="button" class="ghost sm" data-cancel>Cancel</button></form>`;
+  const f = $("#adm-reset form");
+  f.password.focus();
+  f.querySelector("[data-cancel]").onclick = () => ($("#adm-reset").innerHTML = "");
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    if (await adminPost("/api/admin/password", { username: name, password: f.password.value })) {
+      $("#adm-reset").innerHTML = "";
+      adminLog(`Password for “${name}” changed. Their devices are signed out and need the new password.`, true);
+    }
+  };
 }
 async function viewAs(username) {
   const r = await fetch("/api/admin/data?user=" + encodeURIComponent(username));

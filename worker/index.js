@@ -94,7 +94,32 @@ async function api(req, env, path) {
 
   // 管理员：查看所有用户的概况和某个用户的完整记录（只读）
   if (path.startsWith("/api/admin/")) {
-    if (!user.admin || req.method !== "GET") return json({ error: "Admins only" }, 403);
+    if (!user.admin) return json({ error: "Admins only" }, 403);
+    // 创建账号 / 重设密码
+    if ((path === "/api/admin/users" || path === "/api/admin/password") && req.method === "POST") {
+      const body = await req.json().catch(() => ({}));
+      const display = String(body.username || "").trim();
+      const password = String(body.password || "");
+      if (!/^[A-Za-z0-9_.-]{1,32}$/.test(display)) return json({ error: "Username: 1–32 letters, digits, _ . or -" }, 400);
+      if (password.length < 4) return json({ error: "Password must be at least 4 characters" }, 400);
+      const username = display.toLowerCase();
+      const exists = await env.DB.prepare("SELECT 1 FROM users WHERE username = ?").bind(username).first();
+      const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+      const hash = await pbkdf2(password, salt);
+      if (path === "/api/admin/users") {
+        if (exists) return json({ error: `“${display}” already exists` }, 409);
+        await env.DB.prepare("INSERT INTO users (username, display, salt, hash, created, is_admin) VALUES (?, ?, ?, ?, ?, ?)")
+          .bind(username, display, salt, hash, now(), body.admin ? 1 : 0).run();
+      } else {
+        if (!exists) return json({ error: "No such user" }, 404);
+        await env.DB.batch([   // 改密码后旧的登录全部失效
+          env.DB.prepare("UPDATE users SET salt = ?, hash = ? WHERE username = ?").bind(salt, hash, username),
+          env.DB.prepare("DELETE FROM sessions WHERE username = ?").bind(username),
+        ]);
+      }
+      return json({ ok: true });
+    }
+    if (req.method !== "GET") return json({ error: "Not found" }, 404);
     if (path === "/api/admin/users") {
       const { results } = await env.DB.prepare(
         "SELECT u.username, u.display, u.is_admin, d.data FROM users u LEFT JOIN userdata d ON d.username = u.username ORDER BY u.display COLLATE NOCASE",
