@@ -25,3 +25,7 @@ dist/
 !.dev.vars.example
 !.env.example
 .wrangler/
+
+# 个人数据：作答记录、生词本，只留在本地
+data/history.json
+data/vocab.json
